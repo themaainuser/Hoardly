@@ -31,6 +31,9 @@ object LinkParser {
         return OtherVideoLink(stripQuery(http, host), host)
     }
 
+    /** A short link (`/share/...`) that must be resolved before it says what it points at. */
+    fun isShareLink(url: String): Boolean = url.trim().toHttpUrlOrNull()?.encodedPath?.startsWith("/share/") == true
+
     /** An Instagram Story or highlight (`/stories/...`): not saved yet. */
     fun isInstagramStory(url: String): Boolean {
         val http = url.trim().toHttpUrlOrNull() ?: return false

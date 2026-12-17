@@ -7,6 +7,9 @@ import com.qualityhoarder.data.SaveRepository
 import com.qualityhoarder.data.SaveStatus
 import com.qualityhoarder.instagram.CommentsResult
 import com.qualityhoarder.instagram.CommentsStatus
+import com.qualityhoarder.link.InstagramLink
+import com.qualityhoarder.link.LinkParser
+import com.qualityhoarder.link.OtherVideoLink
 import com.qualityhoarder.media.FormatChoice
 import com.qualityhoarder.media.FormatSelector
 import com.qualityhoarder.media.MediaFetcher
@@ -49,6 +52,7 @@ class SavePipeline(
     private val commentLimit: Int,
     private val clock: () -> Long,
     private val onSaved: suspend () -> Unit,
+    private val resolveShareLink: suspend (String) -> String,
 ) {
     /** Set when this run saw an expired Instagram session, from the comments or the download. */
     var lastSessionExpired: Boolean = false
@@ -90,9 +94,13 @@ class SavePipeline(
     private fun needsDownload(rec: SaveRecord): Boolean =
         rec.videoMessageId == null && !rec.noVideo && rec.localVideoPath?.let { File(it).isFile } != true
 
-    /** Probe, choose a format, download into [workDir], check the real size, make the thumbnail. */
+    /**
+     * Resolve a raw /share/ link, then probe, choose a format, download into [workDir], check the
+     * real size, make the thumbnail.
+     */
     private suspend fun download(start: SaveRecord): SaveRecord {
         var rec = enter(start, SaveStatus.DOWNLOADING)
+        if (LinkParser.isShareLink(rec.url)) rec = resolveShare(rec)
         val instagram = rec.platform == INSTAGRAM
         val cookies = if (instagram) cookiesFile() else null
         val info = ytDlp(cookies) { probe(rec.url, cookies, wantComments = !instagram) }
@@ -130,6 +138,18 @@ class SavePipeline(
             ),
         )
     }
+
+    /**
+     * The share sheet couldn't resolve this /share/ link, so it was saved raw. An IOException here
+     * is a network retry (see [classify]). The record takes the resolved link's url, platform and
+     * shortcode, as if it had been shared resolved.
+     */
+    private suspend fun resolveShare(rec: SaveRecord): SaveRecord =
+        when (val link = LinkParser.classify(resolveShareLink(rec.url))) {
+            is InstagramLink -> save(rec.copy(url = link.url, platform = INSTAGRAM, shortcode = link.shortcode))
+            is OtherVideoLink -> save(rec.copy(url = link.url, platform = link.host, shortcode = null))
+            null -> rec
+        }
 
     /**
      * Instagram only; never fails the save. A network drop before any comment arrived is retried

@@ -33,6 +33,7 @@ class SavePipelineTest {
     private val comments = FakeCommentsSource()
     private val poster = FakeChannelPoster()
     private val thumbs = FakeThumbnailer()
+    private val resolver = FakeShareResolver()
     private val workDir: (String) -> File = { File(tmp.root, "cache/saves/$it") }
     private val thumbDir: File get() = File(tmp.root, "files/thumbs")
     private val cookies: File get() = File(tmp.root, "nobackup/cookies.txt")
@@ -52,7 +53,7 @@ class SavePipelineTest {
     private fun newPipeline(r: SaveRepository = repo, limit: Int = 50) = SavePipeline(
         repo = r, media = media, comments = comments, poster = poster, thumbs = thumbs,
         workDir = workDir, thumbDir = thumbDir, cookiesFile = { if (loggedIn) cookies else null }, commentLimit = limit,
-        clock = { now }, onSaved = { saved++ },
+        clock = { now }, onSaved = { saved++ }, resolveShareLink = resolver::resolve,
     )
 
     private suspend fun rec(saveId: String = id): SaveRecord = repo.get(saveId)!!
@@ -364,6 +365,45 @@ class SavePipelineTest {
         assertTrue(comments.calls.isEmpty())
         assertEquals("unavailable", rec(tv).commentsStatus)
         assertEquals(listOf("json", "video"), poster.calls.map { it.kind })
+    }
+
+    // ---- F5: a raw /share/ link is resolved before probing ----
+
+    private suspend fun newShareSave(): String =
+        repo.create("https://www.instagram.com/share/reel/BAbcShare/", "instagram", null, null, now).id
+
+    @Test fun shareLinkIsResolvedFirstAndUpdatesUrlAndShortcode() = runTest {
+        val share = newShareSave()
+        resolver.result = "https://www.instagram.com/reel/C9real/?igsh=xyz"
+        assertEquals(PipelineResult.Done, pipeline.run(share))
+        assertEquals(listOf("https://www.instagram.com/share/reel/BAbcShare/"), resolver.calls)
+        val rec = rec(share)
+        assertEquals("https://www.instagram.com/reel/C9real/", rec.url)
+        assertEquals("C9real", rec.shortcode)
+        assertEquals("instagram", rec.platform)
+        assertEquals(FakeMediaFetcher.Probe("https://www.instagram.com/reel/C9real/", cookies, false), media.probes.single())
+        assertEquals(1, comments.calls.size)                          // it has a shortcode now
+        assertEquals("reel_C9real.json", poster.calls[0].fileName)
+        assertTrue(poster.calls[1].text!!.endsWith("🔗 https://www.instagram.com/reel/C9real/"))
+    }
+
+    @Test fun shareLinkResolveIOExceptionRetries() = runTest {
+        val share = newShareSave()
+        resolver.error = IOException("Couldn't open the share link")
+        assertEquals(PipelineResult.Retry("Network problem, will retry"), pipeline.run(share))
+        assertTrue(media.probes.isEmpty())
+        assertEquals("https://www.instagram.com/share/reel/BAbcShare/", rec(share).url)
+        assertEquals("Network problem, will retry", rec(share).error)
+        resolver.error = null
+        resolver.result = "https://www.instagram.com/reel/C9real/"
+        assertEquals(PipelineResult.Done, pipeline.run(share))
+        assertEquals("https://www.instagram.com/reel/C9real/", rec(share).url)
+    }
+
+    @Test fun nonShareLinksAreNotResolved() = runTest {
+        assertEquals(PipelineResult.Done, pipeline.run(id))
+        assertEquals(PipelineResult.Done, pipeline.run(newYoutubeSave()))
+        assertTrue(resolver.calls.isEmpty())
     }
 
     @Test fun ytDlpLoginTextOnOtherSitesIsAPlainDownloadRetry() = runTest {

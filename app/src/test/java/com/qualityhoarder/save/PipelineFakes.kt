@@ -111,6 +111,21 @@ class FakeChannelPoster : ChannelPoster {
     }
 }
 
+/** Stands in for `LinkResolver.resolve`: pass `fake::resolve` to the pipeline. */
+class FakeShareResolver {
+    val calls = mutableListOf<String>()
+    /** What a resolve returns; null returns the URL unchanged. */
+    var result: String? = null
+    /** Thrown by every resolve while set. */
+    var error: Exception? = null
+
+    suspend fun resolve(url: String): String {
+        calls += url
+        error?.let { throw it }
+        return result ?: url
+    }
+}
+
 class FakeThumbnailer : Thumbnailer {
     val calls = mutableListOf<Pair<File, File>>()
     var fail = false

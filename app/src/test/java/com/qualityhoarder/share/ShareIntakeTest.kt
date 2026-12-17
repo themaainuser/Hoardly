@@ -100,10 +100,22 @@ class ShareIntakeTest {
         assertEquals(0, requested.size)
     }
 
-    @Test fun resolveFailureGivesFailed() = runTest {
-        val result = intake.inspect("https://www.instagram.com/share/reel/zzz")
-        assertEquals(Intake.Failed("Couldn't open the share link"), result)
+    // ---- F5: a share link that can't be resolved now is saved raw; the pipeline resolves it ----
+
+    @Test fun resolveFailureGivesReadyWithTheRawLink() = runTest {
+        val result = intake.inspect("look https://www.instagram.com/share/reel/zzz/?igsh=1 ok")
+        assertEquals(Intake.Ready(InstagramLink("https://www.instagram.com/share/reel/zzz/", null)), result)
         assertEquals(1, requested.size)
+        val r = intake.save((result as Intake.Ready).link, "note", 5)
+        assertEquals("instagram", r.platform)
+        assertNull(r.shortcode)
+        assertEquals("https://www.instagram.com/share/reel/zzz/", r.url)
+    }
+
+    @Test fun unresolvedShareLinkStillGoesThroughTheDuplicateCheck() = runTest {
+        repo.create("https://www.instagram.com/share/reel/zzz/", "instagram", null, null, 1)
+        assertTrue(intake.inspect("https://www.instagram.com/share/reel/zzz/?igsh=2") is Intake.AlreadySaved)
+        assertEquals(1, repo.all().size)
     }
 
     @Test fun resolvedLinkAlreadySavedIsDetected() = runTest {

@@ -7,7 +7,6 @@ import com.qualityhoarder.link.LinkParser
 import com.qualityhoarder.link.LinkResolver
 import com.qualityhoarder.link.OtherVideoLink
 import com.qualityhoarder.link.SourceLink
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.IOException
 
 sealed interface Intake {
@@ -19,11 +18,14 @@ sealed interface Intake {
 
 class ShareIntake(private val resolver: LinkResolver, private val repo: SaveRepository) {
 
+    /**
+     * A `/share/` link is resolved first. If that fails, the raw link is saved (an instagram.com
+     * one as platform instagram with no shortcode) and the save job resolves it before probing.
+     */
     suspend fun inspect(sharedText: String?): Intake {
         val first = LinkParser.firstUrl(sharedText) ?: return Intake.NoUrl
-        val isShare = first.toHttpUrlOrNull()?.encodedPath?.startsWith("/share/") == true
-        val resolved = if (isShare) {
-            try { resolver.resolve(first) } catch (e: IOException) { return Intake.Failed(FAILED_MESSAGE) }
+        val resolved = if (LinkParser.isShareLink(first)) {
+            try { resolver.resolve(first) } catch (e: IOException) { first }
         } else first
         if (LinkParser.isInstagramStory(resolved)) return Intake.Failed(STORIES_MESSAGE)
         val link = LinkParser.classify(resolved) ?: return Intake.NoUrl
@@ -38,7 +40,6 @@ class ShareIntake(private val resolver: LinkResolver, private val repo: SaveRepo
     }
 
     companion object {
-        const val FAILED_MESSAGE = "Couldn't open the share link"
         const val STORIES_MESSAGE = "Stories can't be saved yet"
     }
 }

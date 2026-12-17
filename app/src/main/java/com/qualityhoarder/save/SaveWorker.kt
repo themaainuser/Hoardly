@@ -22,6 +22,8 @@ import com.qualityhoarder.data.AppDatabase
 import com.qualityhoarder.data.RoomSaveRepository
 import com.qualityhoarder.data.SaveStatus
 import com.qualityhoarder.instagram.InstagramCommentsClient
+import com.qualityhoarder.link.InstagramHeadersInterceptor
+import com.qualityhoarder.link.LinkResolver
 import com.qualityhoarder.media.YtDlpMediaFetcher
 import com.qualityhoarder.notify.Notifications
 import com.qualityhoarder.telegram.HttpTelegramApi
@@ -64,6 +66,8 @@ class SaveWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             .build()
         // A failed upload is never re-sent silently; the pipeline's stored state decides what to retry.
         val telegramHttp = http.newBuilder().retryOnConnectionFailure(false).build()
+        // A /share/ link saved before it could be resolved: Instagram gets the session, like the share sheet.
+        val shareResolver = LinkResolver(http.newBuilder().addNetworkInterceptor(InstagramHeadersInterceptor({ session })).build())
 
         val cookieFile = File(ctx.noBackupFilesDir, "cookies-$saveId.txt")
         val pipeline = SavePipeline(
@@ -80,6 +84,7 @@ class SaveWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             commentLimit = settings.commentLimit,
             clock = System::currentTimeMillis,
             onSaved = { BackupScheduler.schedule(applicationContext) },
+            resolveShareLink = shareResolver::resolve,
         )
         pipeline.onStep = { showStep(it) }
 

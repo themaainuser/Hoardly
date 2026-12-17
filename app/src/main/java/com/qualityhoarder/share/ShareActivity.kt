@@ -14,11 +14,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,6 +41,7 @@ import com.qualityhoarder.core.SecretKey
 import com.qualityhoarder.data.AppDatabase
 import com.qualityhoarder.data.RoomSaveRepository
 import com.qualityhoarder.link.InstagramHeadersInterceptor
+import com.qualityhoarder.link.LinkParser
 import com.qualityhoarder.link.LinkResolver
 import com.qualityhoarder.link.SourceLink
 import com.qualityhoarder.save.SaveScheduler
@@ -56,6 +60,8 @@ class ShareActivity : ComponentActivity() {
 
     private sealed interface UiState {
         data object Loading : UiState
+        /** A /share/ link is being resolved, which can take a few seconds. */
+        data object Resolving : UiState
         data class Ask(val link: SourceLink, val savedOn: String?) : UiState
     }
 
@@ -66,15 +72,18 @@ class ShareActivity : ComponentActivity() {
         val repo = RoomSaveRepository(AppDatabase.get(applicationContext))
         intake = ShareIntake(LinkResolver(buildClient()), repo)
         val text = intent?.takeIf { it.action == Intent.ACTION_SEND }?.getStringExtra(Intent.EXTRA_TEXT)
+        if (LinkParser.firstUrl(text)?.let(LinkParser::isShareLink) == true) state = UiState.Resolving
 
         setContent {
             MaterialTheme {
-                (state as? UiState.Ask)?.let { ask ->
-                    ShareSheet(
-                        link = ask.link,
-                        savedOn = ask.savedOn,
-                        onSave = { note -> saveAndFinish(ask.link, note) },
-                        onSkip = { if (ask.savedOn == null) saveAndFinish(ask.link, null) else if (!handled) finish() },
+                when (val s = state) {
+                    UiState.Loading -> Unit
+                    UiState.Resolving -> OpeningSheet(onCancel = { if (!handled) finish() })
+                    is UiState.Ask -> ShareSheet(
+                        link = s.link,
+                        savedOn = s.savedOn,
+                        onSave = { note -> saveAndFinish(s.link, note) },
+                        onSkip = { if (s.savedOn == null) saveAndFinish(s.link, null) else if (!handled) finish() },
                         onCancel = { if (!handled) finish() },
                     )
                 }
@@ -88,7 +97,7 @@ class ShareActivity : ComponentActivity() {
                 is Intake.Failed -> toastAndFinish(result.message)
                 is Intake.Ready -> state = UiState.Ask(result.link, null)
                 is Intake.AlreadySaved -> {
-                    val link = com.qualityhoarder.link.LinkParser.classify(result.record.url)
+                    val link = LinkParser.classify(result.record.url)
                     if (link == null) toastAndFinish("No link found to save")
                     else state = UiState.Ask(link, formatSavedOn(result.record.savedAt))
                 }
@@ -155,6 +164,24 @@ private fun ShareSheet(link: SourceLink, savedOn: String?, onSave: (String?) -> 
                 Button(onClick = { onSave(note) }) { Text(if (savedOn != null) "Save again" else "Save") }
             }
             Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+/** Shown while a /share/ link is resolved. Dismissing it cancels the share. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OpeningSheet(onCancel: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onCancel, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).navigationBarsPadding()) {
+            Text("Save to QualityHoarder", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(8.dp))
+                Text("Opening link…", style = MaterialTheme.typography.bodyMedium)
+            }
+            Spacer(Modifier.height(24.dp))
         }
     }
 }

@@ -37,6 +37,19 @@ class YtDlpInfoParserTest {
         assertEquals(1280, f["progressive-720"]!!.height)
     }
 
+    @Test fun codecsAndAudioBitrateAreParsed() {
+        val f = YtDlpInfoParser.parse(fixture("ytdlp_instagram_reel.json")).formats.associateBy { it.id }
+        assertEquals("avc1.640028", f["dash-video-1080"]!!.vcodec)
+        assertEquals("none", f["dash-video-1080"]!!.acodec)
+        assertEquals("mp4a.40.2", f["dash-audio-high"]!!.acodec)
+        assertEquals(128.0, f["dash-audio-high"]!!.abr!!, 0.001)      // audio-only: falls back to tbr
+        assertNull(f["dash-video-1080"]!!.abr)
+        val explicit = YtDlpInfoParser.parse(
+            """{"formats":[{"format_id":"140","ext":"m4a","vcodec":"none","acodec":"mp4a.40.2","abr":129.5,"tbr":130.1}]}""",
+        ).formats.single()
+        assertEquals(129.5, explicit.abr!!, 0.001)
+    }
+
     @Test fun imagePostIsNotVideo() =
         assertFalse(YtDlpInfoParser.parse(fixture("ytdlp_image_post.json")).isVideo)
 
@@ -48,9 +61,38 @@ class YtDlpInfoParserTest {
         assertTrue(i.formats[0].hasVideo && i.formats[0].hasAudio)
     }
 
-    @Test fun uploaderFallsBackToChannelThenUploaderId() {
-        assertEquals("Trick Channel", YtDlpInfoParser.parse(fixture("ytdlp_youtube_short.json")).uploader)
+    // ---- F3: the uploader is the @handle, not the display name ----
+
+    @Test fun instagramHandleIsTheChannelNotTheFullName() {
+        // Real yt-dlp: uploader is the full name, channel the username, uploader_id the numeric id.
+        assertEquals("someone", YtDlpInfoParser.parse(fixture("ytdlp_instagram_reel.json")).uploader)
+        assertEquals(
+            "real_user",
+            YtDlpInfoParser.parse(
+                """{"extractor_key":"Instagram","uploader":"Real Name","channel":"real_user","uploader_id":"42"}""",
+            ).uploader,
+        )
+    }
+
+    @Test fun youtubeHandleIsTheUploaderIdWithoutTheAt() {
+        assertEquals("trickchannel", YtDlpInfoParser.parse(fixture("ytdlp_youtube_short.json")).uploader)
+        assertEquals(
+            "plain",
+            YtDlpInfoParser.parse("""{"extractor_key":"Youtube","uploader":"Display","uploader_id":"plain"}""").uploader,
+        )
+    }
+
+    @Test fun otherSitesFallBackFromUploaderToChannelToUploaderId() {
+        assertEquals("up", YtDlpInfoParser.parse("""{"uploader":"up","channel":"ch","uploader_id":"u1"}""").uploader)
+        assertEquals("ch", YtDlpInfoParser.parse("""{"channel":"ch","uploader_id":"u1"}""").uploader)
         assertEquals("u1", YtDlpInfoParser.parse("""{"uploader_id":"u1"}""").uploader)
+    }
+
+    @Test fun blankValuesAreTreatedAsMissing() {
+        assertEquals("u1", YtDlpInfoParser.parse("""{"uploader":"  ","channel":"","uploader_id":"u1"}""").uploader)
+        assertNull(YtDlpInfoParser.parse("""{"uploader":" ","channel":"","uploader_id":""}""").uploader)
+        assertNull(YtDlpInfoParser.parse("""{"extractor_key":"Instagram","uploader":"Full Name","channel":" "}""").uploader)
+        assertNull(YtDlpInfoParser.parse("""{"extractor_key":"Youtube","uploader":"Display","uploader_id":"@"}""").uploader)
     }
 
     @Test fun shortsCommentsCappedTopLevel() {

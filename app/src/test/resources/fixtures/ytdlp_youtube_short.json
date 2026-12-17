@@ -2,6 +2,7 @@
   "id": "aBcDeFgHiJk",
   "title": "Watch this trick #shorts",
   "description": "A quick trick",
+  "uploader": "Trick Channel",
   "channel": "Trick Channel",
   "uploader_id": "@trickchannel",
   "timestamp": 1796000000,
@@ -10,12 +11,14 @@
   "view_count": 120000,
   "width": 1080,
   "height": 1920,
-  "extractor": "Youtube",
+  "extractor": "youtube",
+  "extractor_key": "Youtube",
   "formats": [
     {"format_id": "139", "ext": "m4a", "vcodec": "none", "acodec": "mp4a.40.5", "tbr": 49.5, "filesize": 190000},
     {"format_id": "140", "ext": "m4a", "vcodec": "none", "acodec": "mp4a.40.2", "tbr": 129.5, "filesize": 500000},
     {"format_id": "134", "ext": "mp4", "vcodec": "avc1.4d401e", "acodec": "none", "width": 360, "height": 640, "tbr": 300.0, "filesize": 1200000},
     {"format_id": "136", "ext": "mp4", "vcodec": "avc1.4d401f", "acodec": "none", "width": 720, "height": 1280, "tbr": 1100.0, "filesize_approx": 4300000},
+    {"format_id": "398", "ext": "mp4", "vcodec": "av01.0.05M.08", "acodec": "none", "width": 720, "height": 1280, "tbr": 700.0, "filesize": 3000000},
     {"format_id": "18", "ext": "mp4", "vcodec": "avc1.42001E", "acodec": "mp4a.40.2", "width": 360, "height": 640, "tbr": 520.0, "filesize": 2000000}
   ],
   "comments": [

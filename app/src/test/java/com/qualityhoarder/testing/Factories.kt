@@ -64,16 +64,19 @@ fun link(
 private fun mbToBytes(mb: Int?): Long? = mb?.toLong()?.shl(20)
 
 /** Muxed MP4 format. `mb == null` means unknown size. */
-fun fmt(id: String, height: Int, mb: Int?) =
-    MediaFormat(id, "mp4", hasVideo = true, hasAudio = true, height = height, estBytes = mbToBytes(mb))
+fun fmt(id: String, height: Int, mb: Int?, vcodec: String? = null) =
+    MediaFormat(id, "mp4", hasVideo = true, hasAudio = true, height = height, estBytes = mbToBytes(mb), vcodec = vcodec)
 
 /** Video-only MP4 format. */
-fun vOnly(id: String, height: Int, mb: Int?) =
-    MediaFormat(id, "mp4", hasVideo = true, hasAudio = false, height = height, estBytes = mbToBytes(mb))
+fun vOnly(id: String, height: Int, mb: Int?, vcodec: String? = null) =
+    MediaFormat(id, "mp4", hasVideo = true, hasAudio = false, height = height, estBytes = mbToBytes(mb), vcodec = vcodec)
 
-/** Audio-only M4A format. */
-fun aOnly(id: String, mb: Int?) =
-    MediaFormat(id, "m4a", hasVideo = false, hasAudio = true, height = null, estBytes = mbToBytes(mb))
+/** Audio-only M4A format. [abr] is the audio bitrate in kbps. */
+fun aOnly(id: String, mb: Int?, acodec: String? = null, abr: Double? = null) =
+    MediaFormat(
+        id, "m4a", hasVideo = false, hasAudio = true, height = null, estBytes = mbToBytes(mb),
+        acodec = acodec, abr = abr,
+    )
 
 fun info(
     description: String? = "full original caption",

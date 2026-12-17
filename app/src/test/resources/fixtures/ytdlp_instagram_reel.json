@@ -2,7 +2,7 @@
   "id": "C9xYz",
   "title": "Video by someone",
   "description": "the cleanest transition you'll see today 🔥 #edit",
-  "uploader": "someone",
+  "uploader": "Some One",
   "channel": "someone",
   "uploader_id": "1234567890",
   "timestamp": 1796925780,
@@ -12,6 +12,7 @@
   "width": 1080,
   "height": 1920,
   "extractor": "Instagram",
+  "extractor_key": "Instagram",
   "vcodec": "avc1.64002A",
   "acodec": "mp4a.40.2",
   "formats": [

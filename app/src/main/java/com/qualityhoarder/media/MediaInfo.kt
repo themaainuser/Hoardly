@@ -9,6 +9,9 @@ data class MediaFormat(
     val hasAudio: Boolean,
     val height: Int?,
     val estBytes: Long?,
+    val vcodec: String? = null,
+    val acodec: String? = null,
+    val abr: Double? = null,
 )
 
 data class MediaInfo(

@@ -52,9 +52,9 @@ class BotControllerTest {
     private val jsonPost = TgMessage(10L, chat, 1L, document = TgDocument("json-file", "C9xYz.json"))
     private val tapped = TgMessage(11L, chat, 1L, caption = "@someone", video = TgVideo("video-file"), replyToMessage = jsonPost)
 
-    private val prompt = "💭 What's your idea for this one? Reply to this post with it."
-    private val noteRow = listOf(InlineButton("Use my note", "idea:save-1:note"))
-    private val noneRow = listOf(InlineButton("Just analyze", "idea:save-1:none"))
+    private val prompt = "💭 How should I analyze this video? Reply to this post with your own idea, or pick one below. The video, caption and comments are always included."
+    private val noteRow = listOf(InlineButton("Video + my note", "idea:save-1:note"))
+    private val noneRow = listOf(InlineButton("Video only, suggest ideas", "idea:save-1:none"))
 
     @Before fun setUp() {
         repo.saves.value = listOf(record())

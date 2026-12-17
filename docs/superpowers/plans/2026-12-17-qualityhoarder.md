@@ -79,9 +79,9 @@
 - `Saved to your channel`
 - `Listening for Telegram`
 - `🔍 Analyze`
-- `💭 What's your idea for this one? Reply to this post with it.`
-- `Use my note`
-- `Just analyze`
+- `💭 How should I analyze this video? Reply to this post with your own idea, or pick one below. The video, caption and comments are always included.`
+- `Video + my note`
+- `Video only, suggest ideas`
 - `⏳ Analyzing…`
 - `I lost track of this one. Tap 🔍 Analyze again.`
 - `Already waiting for your idea above.`
@@ -806,7 +806,7 @@ Targets, matched by lowercase maker:
 ```
 
 `BotControllerTest`, with a `FakeTelegramApi` (which records calls and returns incrementing message ids), a fake `AnalysisRunner` and a fake `CostLedger`:
-- **`AnalyzeTapped`:** answers the callback. It posts the prompt `💭 What's your idea for this one? Reply to this post with it.` replying to the video, with buttons `Use my note` (only when the note isn't null) and `Just analyze`. It stores a PROMPT link.
+- **`AnalyzeTapped`:** answers the callback. It posts the prompt `💭 How should I analyze this video? Reply to this post with your own idea, or pick one below. The video, caption and comments are always included.` replying to the video, with buttons `Video + my note` (only when the note isn't null) and `Video only, suggest ideas`. It stores a PROMPT link.
 - **A second `AnalyzeTapped`** within 1 h while the prompt is unanswered → posts nothing, and answers the callback with `Already waiting for your idea above.`
 - **`AnalyzeTapped` for an unknown save** → calls `restore()` first. If the save is still unknown and `tapped` has a `replyToMessage` document, it rebuilds the record from the downloaded JSON (`SaveDocumentJson.decode`). Otherwise it posts `I lost track of this one. Tap 🔍 Analyze again.`
 - **`IdeaReplied`:**

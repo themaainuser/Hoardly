@@ -60,8 +60,8 @@ class BotController(
             ?: return reply(channel, MSG_LOST_TRACK, a.tapped?.messageId)
 
         val keyboard = buildList {
-            if (!save.note.isNullOrBlank()) add(listOf(InlineButton("Use my note", "idea:${save.id}:note")))
-            add(listOf(InlineButton("Just analyze", "idea:${save.id}:none")))
+            if (!save.note.isNullOrBlank()) add(listOf(InlineButton(BTN_WITH_NOTE, "idea:${save.id}:note")))
+            add(listOf(InlineButton(BTN_NO_IDEA, "idea:${save.id}:none")))
         }
         val posted = api.sendMessage(channel, MSG_PROMPT, html = false, replyTo = save.videoMessageId ?: a.tapped?.messageId, keyboard = keyboard)
         repo.putLink(BotMessageLink(posted.messageId, save.id, LinkKind.PROMPT, null, clock(), answered = false))
@@ -155,7 +155,14 @@ class BotController(
         const val MSG_ADD_KEY_SHORT = "Add your OpenRouter key in QualityHoarder first"
         const val MSG_ADD_KEY = "Add your OpenRouter key in QualityHoarder (Settings) to use Analyze."
         const val MSG_ALREADY_WAITING = "Already waiting for your idea above."
-        const val MSG_PROMPT = "💭 What's your idea for this one? Reply to this post with it."
+        const val MSG_PROMPT = "💭 How should I analyze this video? Reply to this post with your own idea, " +
+            "or pick one below. The video, caption and comments are always included."
+
+        /** Builds "Your version" around the note saved with the reel. */
+        const val BTN_WITH_NOTE = "Video + my note"
+
+        /** No idea given: "Your version" suggests 3 directions. */
+        const val BTN_NO_IDEA = "Video only, suggest ideas"
         const val MSG_LOST_TRACK = "I lost track of this one. Tap 🔍 Analyze again."
         const val MSG_ANALYZING = "⏳ Analyzing…"
         const val MSG_REVISING = "⏳ Revising…"

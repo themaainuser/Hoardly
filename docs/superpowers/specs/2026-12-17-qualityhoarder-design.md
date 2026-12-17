@@ -269,8 +269,8 @@ Telegram types this field as `MaybeInaccessibleMessage`, so it can arrive with n
     💡 the transition at 0:04 …
     👤 @someone · 🔗 instagram.com/reel/C9xYz…
             [ 🔍 Analyze ]
-  ↪ 💭 What's your idea for this one? Reply to this post with it.
-            [ Use my note ]  [ Just analyze ]
+  ↪ 💭 How should I analyze this video? Reply to this post with your own idea, or pick one below. The video, caption and comments are always included.
+            [ Video + my note ]  [ Video only, suggest ideas ]
   ↪ (you) for my coffee page
   ↪ 🔍 Analysis: why it works + your version
   ↪ (you) make it 3 scenes, more casual
@@ -300,7 +300,7 @@ Telegram types this field as `MaybeInaccessibleMessage`, so it can arrive with n
 1. **The owner taps `🔍 Analyze`** (callback `an:<saveId>`).
    - The app answers the callback query right away. If the phone was offline long enough for the query to expire, that answer fails harmlessly.
    - If the save isn't in the database, the app restores it from the pinned backup (§7.9). If that fails, it rebuilds the save from the tapped post (§7.3).
-   - The app posts in the channel a reply to the video: "💭 What's your idea for this one? Reply to this post with it." It has the buttons `[Use my note]` (only when a note exists) and `[Just analyze]`, with callbacks `idea:<saveId>:note` and `idea:<saveId>:none`.
+   - The app posts in the channel a reply to the video: "💭 How should I analyze this video? Reply to this post with your own idea, or pick one below. The video, caption and comments are always included." It has the buttons `[Video + my note]` (only when a note exists) and `[Video only, suggest ideas]`, with callbacks `idea:<saveId>:note` and `idea:<saveId>:none`.
    - The app records prompt post id → saveId.
 2. **The idea arrives** in one of two ways:
    - a `channel_post` whose `reply_to_message` is that prompt (the post's text is the idea)

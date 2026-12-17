@@ -82,6 +82,7 @@ class AnalysisWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 ),
                 sampler = AndroidMediaSampler(),
                 ledger = settings,
+                results = store,
                 scheduleBackup = { BackupScheduler.schedule(ctx) },
                 workDir = { File(ctx.cacheDir, "analysis/${it.saveId}-${it.placeholderMessageId}") },
                 clock = System::currentTimeMillis,

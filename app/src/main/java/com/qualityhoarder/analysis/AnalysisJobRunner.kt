@@ -20,9 +20,12 @@ enum class JobOutcome { DONE, RETRY }
 /**
  * The analysis worker's testable core (spec §7.4 steps 3–4). An analysis fetches the video,
  * samples it and deletes it at once, asks the model, cleans the text and posts it in place of the
- * placeholder. A refinement is text only. A failure replaces the placeholder with a curated reason
- * and re-links it as a PROMPT, so a reply to it tries again. Nothing raw from a server, and no
- * secret, reaches a post or the [log] (which gets class names only).
+ * placeholder. A refinement is text only. The paid answer is saved in [results] before posting, so
+ * a retry after a Telegram failure only posts it, from the next unposted chunk. A failure before
+ * anything is posted replaces the placeholder with a curated reason and re-links it as a PROMPT,
+ * so a reply to it tries again; a failure after chunk 1 is posted goes in a reply instead, so the
+ * posted part is never overwritten. Nothing raw from a server, and no secret, reaches a post or
+ * the [log] (which gets class names only).
  */
 class AnalysisJobRunner(
     private val repo: SaveRepository,
@@ -32,6 +35,7 @@ class AnalysisJobRunner(
     private val video: VideoSource,
     private val sampler: MediaSampler,
     private val ledger: CostLedger,
+    private val results: ResultStore,
     private val scheduleBackup: () -> Unit,
     /** A private temp folder for one analysis job's video. */
     private val workDir: (AnalysisJob.Analyze) -> File,
@@ -42,12 +46,17 @@ class AnalysisJobRunner(
 
     /** [attempt] is the worker's run attempt count, 0 for the first run. */
     suspend fun run(job: AnalysisJob, attempt: Int): JobOutcome {
+        val placeholder = job.placeholderMessageId
+        var progress: SavedResult? = guarded("read the saved answer") { results.readResult(placeholder) }
         try {
-            val text = when (job) {
-                is AnalysisJob.Analyze -> analyze(job) ?: return failed(job, MSG_NOT_FOUND)
-                is AnalysisJob.Refine -> refine(job)
+            val start = progress ?: SavedResult(answer(job) ?: return done(job) { fail(job, MSG_NOT_FOUND) }).also {
+                progress = it
+                save(placeholder, it)
             }
-            poster.post(job, text)
+            poster.post(job, start) {
+                progress = it
+                save(placeholder, it)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -55,10 +64,12 @@ class AnalysisJobRunner(
             val kind = (e as? ModelException)?.let { ": ${it.kind}" }.orEmpty()
             log("Analysis attempt ${attempt + 1} failed (${e.javaClass.simpleName}$kind)")
             if (failure.retryable && attempt < MAX_RETRIES) return JobOutcome.RETRY
-            return failed(job, failure.reason)
+            val posted = progress
+            return done(job) {
+                if (posted != null && posted.chunksPosted > 0) failAfter(job, posted, failure.reason) else fail(job, failure.reason)
+            }
         }
-        guard("schedule the backup") { scheduleBackup() }
-        return JobOutcome.DONE
+        return done(job) { guard("schedule the backup") { scheduleBackup() } }
     }
 
     /** Replaces the placeholder with the failure text and makes it a prompt again. Never throws. */
@@ -74,26 +85,58 @@ class AnalysisJobRunner(
         }
     }
 
-    private suspend fun failed(job: AnalysisJob, reason: String): JobOutcome {
-        fail(job, reason)
+    /** Part of the answer is in the channel: say so in a reply to it, never over it. Never throws. */
+    private suspend fun failAfter(job: AnalysisJob, posted: SavedResult, reason: String) {
+        guard("post the failure reply") {
+            val replyTo = posted.lastMessageId ?: job.placeholderMessageId
+            val reply = telegram.sendMessage(channelId, partialFailureText(reason), html = false, replyTo = replyTo)
+            repo.putLink(BotMessageLink(reply.messageId, job.saveId, LinkKind.PROMPT, null, clock(), answered = false))
+        }
+    }
+
+    /** Ends the job: runs [last], then drops its saved answer. */
+    private suspend fun done(job: AnalysisJob, last: suspend () -> Unit): JobOutcome {
+        last()
+        guard("delete the saved answer") { results.deleteResult(job.placeholderMessageId) }
         return JobOutcome.DONE
+    }
+
+    private suspend fun save(placeholder: Long, result: SavedResult) {
+        guard("save the answer") { results.writeResult(placeholder, result) }
+    }
+
+    /** The model's cleaned answer, or null when the save is gone. */
+    private suspend fun answer(job: AnalysisJob): String? = when (job) {
+        is AnalysisJob.Analyze -> analyze(job)
+        is AnalysisJob.Refine -> refine(job)
     }
 
     private suspend fun analyze(job: AnalysisJob.Analyze): String? {
         val save = repo.get(job.saveId) ?: return null
         val sample = sample(save, workDir(job))
         val prompt = AnalysisPrompt.build(documentOf(save), job.idea, sample.frames.size, sample.wav != null)
-        val result = model.analyze(prompt, sample.frames, sample.wav)
-        record(result)
-        return "🔍 " + clean(result.text)
+        return "🔍 " + finalText(ask { model.analyze(prompt, sample.frames, sample.wav) })
     }
 
     private suspend fun refine(job: AnalysisJob.Refine): String {
         val doc = job.saveId?.let { repo.get(it) }?.let(::documentOf)
-        val result = model.refine(AnalysisPrompt.refine(job.repliedText, job.instruction, doc))
-        record(result)
-        return "✏️ " + clean(result.text)
+        return "✏️ " + finalText(ask { model.refine(AnalysisPrompt.refine(job.repliedText, job.instruction, doc)) })
     }
+
+    /** Calls the model and records what it cost, including a billed call that came back empty. */
+    private suspend fun ask(call: suspend () -> ModelResult): ModelResult {
+        val result = try {
+            call()
+        } catch (e: ModelException) {
+            e.costUsd?.let { record(it) }
+            throw e
+        }
+        record(result.costUsd)
+        return result
+    }
+
+    private fun finalText(result: ModelResult): String =
+        if (result.truncated) clean(result.text) + "\n\n" + CUT_OFF_LINE else clean(result.text)
 
     /** Frames and audio, or none when the video can't be had or read. The video is deleted either way. */
     private suspend fun sample(save: SaveRecord, dir: File): MediaSample = try {
@@ -116,18 +159,21 @@ class AnalysisJobRunner(
     }
 
     /** The money is spent once the model has answered, so it is counted before posting. */
-    private suspend fun record(result: ModelResult) {
-        guard("record the cost") { ledger.add(Cost.micros(result.costUsd)) }
+    private suspend fun record(costUsd: Double?) {
+        guard("record the cost") { ledger.add(Cost.micros(costUsd)) }
     }
 
     private suspend fun guard(what: String, block: suspend () -> Unit) {
-        try {
-            block()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            log("Couldn't $what (${e.javaClass.simpleName})")
-        }
+        guarded(what, block)
+    }
+
+    private suspend fun <T> guarded(what: String, block: suspend () -> T): T? = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        log("Couldn't $what (${e.javaClass.simpleName})")
+        null
     }
 
     private class Failure(val reason: String, val retryable: Boolean)
@@ -166,6 +212,12 @@ class AnalysisJobRunner(
         private val NO_SAMPLE = MediaSample(emptyList(), null)
 
         fun failureText(reason: String) = "⚠️ Analysis failed: $reason. Reply here with your idea to try again."
+
+        fun partialFailureText(reason: String) =
+            "⚠️ Couldn't post the rest of the analysis: $reason. Reply here with your idea to try again."
+
+        /** Ends an answer that stopped at the token limit (R13r-9). */
+        const val CUT_OFF_LINE = "(The answer was cut off. Reply \"continue\" to get the rest.)"
 
         /** The model's text made safe: em dashes out, then only Telegram's HTML subset. */
         fun clean(text: String): String = TgText.sanitizeHtml(StyleGuard.clean(text.trim()))

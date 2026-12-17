@@ -10,7 +10,8 @@ import com.qualityhoarder.telegram.TgText
 /**
  * Posts a finished analysis in place of its placeholder: the first chunk edits the placeholder,
  * each later chunk replies to the one before. Every post is linked as ANALYSIS, so a reply to any
- * of them refines it. HTML that Telegram can't parse is sent again as plain text.
+ * of them refines it. HTML that Telegram can't parse is sent again as plain text. Posting resumes
+ * from a [SavedResult]'s progress, so a retry never posts a chunk twice.
  */
 internal class AnalysisPoster(
     private val telegram: TelegramApi,
@@ -18,16 +19,24 @@ internal class AnalysisPoster(
     private val repo: SaveRepository,
     private val clock: () -> Long,
 ) {
-    suspend fun post(job: AnalysisJob, html: String) {
-        val chunks = TgText.split(html, MAX_MESSAGE)
-        val now = clock()
-        edit(job.placeholderMessageId, chunks.first())
-        repo.putLink(BotMessageLink(job.placeholderMessageId, job.saveId, LinkKind.ANALYSIS, null, now))
-        var previous = job.placeholderMessageId
-        for (chunk in chunks.drop(1)) {
-            val id = send(chunk, replyTo = previous)
-            repo.putLink(BotMessageLink(id, job.saveId, LinkKind.ANALYSIS, null, now))
-            previous = id
+    /**
+     * Posts the chunks of [from] that aren't posted yet. [onPosted] gets the new progress after
+     * each chunk. Throws on the first failure, with the progress so far already reported.
+     */
+    suspend fun post(job: AnalysisJob, from: SavedResult, onPosted: suspend (SavedResult) -> Unit) {
+        val chunks = TgText.split(from.text, MAX_MESSAGE)
+        var progress = from
+        while (progress.chunksPosted < chunks.size) {
+            val index = progress.chunksPosted
+            val id = if (index == 0) {
+                edit(job.placeholderMessageId, chunks[0])
+                job.placeholderMessageId
+            } else {
+                send(chunks[index], replyTo = progress.lastMessageId ?: job.placeholderMessageId)
+            }
+            repo.putLink(BotMessageLink(id, job.saveId, LinkKind.ANALYSIS, null, clock()))
+            progress = progress.copy(chunksPosted = index + 1, lastMessageId = id)
+            onPosted(progress)
         }
     }
 

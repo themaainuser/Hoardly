@@ -22,7 +22,7 @@ class AnalysisPosterTest {
         val api = RecordingTelegramApi()
         api.onEdit = { _, _ -> throw TelegramException(400, "Bad Request: message is not modified", null) }
         val repo = FakeSaveRepository()
-        AnalysisPoster(api, -100L, repo, clock = { 5L }).post(AnalysisJob.Analyze("s", null, 7L), "🔍 same text")
+        AnalysisPoster(api, -100L, repo, clock = { 5L }).post(AnalysisJob.Analyze("s", null, 7L), SavedResult("🔍 same text")) {}
         assertEquals(LinkKind.ANALYSIS, repo.links[7L]!!.kind)
         assertTrue(api.sent.isEmpty())
     }

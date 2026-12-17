@@ -30,13 +30,14 @@ class AnalysisJobRunnerTest {
     private val logged = mutableListOf<String>()
     private var backups = 0
     private lateinit var work: File
+    private lateinit var store: AnalysisJobStore
 
     private val analyze = AnalysisJob.Analyze("save-1", "my idea", PLACEHOLDER)
     private val refine = AnalysisJob.Refine("save-1", "🔍 What happens\nA cat jumps.", "make it shorter", PLACEHOLDER)
 
     private fun runner() = AnalysisJobRunner(
         repo = repo, telegram = api, channelId = CHANNEL, model = model, video = video, sampler = sampler,
-        ledger = ledger, scheduleBackup = { backups++ }, workDir = { File(work, "${it.saveId}-${it.placeholderMessageId}") },
+        ledger = ledger, results = store, scheduleBackup = { backups++ }, workDir = { File(work, "${it.saveId}-${it.placeholderMessageId}") },
         clock = { NOW }, log = { logged += it },
     )
 
@@ -48,6 +49,7 @@ class AnalysisJobRunnerTest {
 
     @Before fun setUp() {
         work = tmp.newFolder("analysis")
+        store = AnalysisJobStore(tmp.newFolder("jobs"))
         repo.saves.value = listOf(record())
         repo.links[PLACEHOLDER] = BotMessageLink(PLACEHOLDER, "save-1", LinkKind.ANALYSIS, null, NOW - 1000)
     }
@@ -233,11 +235,38 @@ class AnalysisJobRunnerTest {
         assertEquals(promptLink(saveId = null), repo.links[PLACEHOLDER])
     }
 
-    @Test fun aTelegramNetworkErrorWhilePostingRetriesButKeepsTheCost() = runTest {
-        api.onEdit = { _, _ -> throw IOException("Telegram request failed (SocketTimeoutException)") }
+    @Test fun aTelegramErrorWhilePostingRetriesWithoutBuyingTheAnalysisAgain() = runTest {
+        var failEdits = true
+        api.onEdit = { _, _ -> if (failEdits) throw IOException("Telegram request failed (SocketTimeoutException)") }
         assertEquals(JobOutcome.RETRY, runner().run(analyze, 0))
+        assertEquals(SavedResult("🔍 <b>What happens</b>\nA cat."), store.readResult(PLACEHOLDER))
         assertEquals(listOf(420_000L), ledger.added)
         assertEquals(0, backups)
+
+        failEdits = false
+        assertEquals(JobOutcome.DONE, runner().run(analyze, 1))
+        assertEquals(1, model.analyzeCalls.size)
+        assertEquals(1, video.calls.size)
+        assertEquals(listOf(420_000L), ledger.added)
+        assertEquals("🔍 <b>What happens</b>\nA cat.", api.edits.single().text)
+        assertNull("the saved result is deleted once posted", store.readResult(PLACEHOLDER))
+        assertEquals(1, backups)
+    }
+
+    @Test fun anAnswerCutOffAtTheLimitEndsWithAContinueLine() = runTest {
+        model.result = ModelResult("<b>What happens</b>\nA cat <i>jumps", 0.1, truncated = true)
+        runner().run(analyze, 0)
+        assertEquals(
+            "🔍 <b>What happens</b>\nA cat <i>jumps</i>\n\n(The answer was cut off. Reply \"continue\" to get the rest.)",
+            api.edits.single().text,
+        )
+    }
+
+    @Test fun anEmptyButBilledAnswerStillCountsItsCost() = runTest {
+        model.error = ModelException(ModelErrorKind.EMPTY, costUsd = 0.3)
+        assertEquals(JobOutcome.DONE, runner().run(analyze, 0))
+        assertEquals(listOf(300_000L), ledger.added)
+        assertEquals(failureText("No answer from the model"), api.edits.single().text)
     }
 
     @Test fun aTelegramRefusalWhilePostingEndsTheJob() = runTest {
@@ -245,6 +274,7 @@ class AnalysisJobRunnerTest {
         assertEquals(JobOutcome.DONE, runner().run(analyze, 0))
         assertEquals(promptLink(), repo.links[PLACEHOLDER])
         assertTrue(logged.isNotEmpty())
+        assertNull(store.readResult(PLACEHOLDER))
     }
 
     @Test fun failPostsTheGivenReason() = runTest {

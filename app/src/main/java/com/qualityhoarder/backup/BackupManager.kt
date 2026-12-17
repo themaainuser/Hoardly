@@ -1,6 +1,8 @@
 package com.qualityhoarder.backup
 
 import com.qualityhoarder.core.AppSettings
+import com.qualityhoarder.data.BotMessageLink
+import com.qualityhoarder.data.SaveRecord
 import com.qualityhoarder.data.SaveRepository
 import com.qualityhoarder.telegram.TelegramApi
 import com.qualityhoarder.telegram.TelegramException
@@ -65,9 +67,22 @@ class BackupManager(
     private val clock: () -> Long,
 ) {
     suspend fun publish() {
+        var content = readContent()
+        repeat(MAX_PUBLISHES) {
+            publishOnce(content)
+            // Saves can change while the upload runs, and a queued backup request may have been dropped.
+            val after = readContent()
+            if (after == content) return
+            content = after
+        }
+    }
+
+    private suspend fun readContent() = repo.all() to repo.allLinks()
+
+    private suspend fun publishOnce(content: Pair<List<SaveRecord>, List<BotMessageLink>>) {
         val now = clock()
         val text = BackupCodec.encode(
-            BackupSnapshot(createdAt = now, saves = repo.all(), links = repo.allLinks())
+            BackupSnapshot(createdAt = now, saves = content.first, links = content.second)
         )
         tmpDir.mkdirs()
         val file = File.createTempFile("backup-", ".json", tmpDir)
@@ -77,15 +92,22 @@ class BackupManager(
             if (existing == null) {
                 sendAndPin(file)
             } else {
-                try {
+                val replaced = try {
                     transport.replace(existing, file)
+                    true
                 } catch (e: TelegramException) {
                     when {
-                        e.code == 400 && e.description.contains("message is not modified", ignoreCase = true) -> Unit
+                        e.code == 400 && e.description.contains("message is not modified", ignoreCase = true) -> true
                         e.code == 400 && (e.description.contains("message to edit not found", ignoreCase = true) ||
-                            e.description.contains("MESSAGE_ID_INVALID")) -> sendAndPin(file)
+                            e.description.contains("MESSAGE_ID_INVALID")) -> false
                         else -> throw e
                     }
+                }
+                if (replaced) {
+                    // Every pin posts a service message, so pin only when it is not already pinned.
+                    if (transport.pinnedDocument()?.messageId != existing) transport.pin(existing)
+                } else {
+                    sendAndPin(file)
                 }
             }
             settings.setPublishedAt(now)
@@ -96,8 +118,9 @@ class BackupManager(
 
     private suspend fun sendAndPin(file: File) {
         val id = transport.send(file)
-        transport.pin(id)
+        // Store first: a failed pin must not make the retry send another document.
         settings.setMessageId(id)
+        transport.pin(id)
     }
 
     /** Restores from the pinned backup; the number of saves, or null when there is none. */
@@ -114,5 +137,9 @@ class BackupManager(
         } finally {
             file.delete()
         }
+    }
+
+    private companion object {
+        const val MAX_PUBLISHES = 3
     }
 }

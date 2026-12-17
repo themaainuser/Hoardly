@@ -14,10 +14,17 @@ import com.qualityhoarder.core.SecretKey
 import com.qualityhoarder.data.AppDatabase
 import com.qualityhoarder.data.RoomSaveRepository
 import com.qualityhoarder.telegram.HttpTelegramApi
+import com.qualityhoarder.telegram.TelegramException
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
+
+enum class BackupOutcome { RETRY, FAILURE }
+
+/** 429 and 5xx and network errors retry; other Telegram errors are permanent (the next save schedules again). */
+internal fun backupOutcomeFor(e: IOException): BackupOutcome =
+    if (e is TelegramException && e.code != 429 && e.code < 500) BackupOutcome.FAILURE else BackupOutcome.RETRY
 
 /** Publishes the pinned backup. Does nothing until the bot and channel are set up. */
 class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
@@ -45,7 +52,10 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             manager.publish()
             Result.success()
         } catch (e: IOException) {
-            Result.retry()
+            when (backupOutcomeFor(e)) {
+                BackupOutcome.RETRY -> Result.retry()
+                BackupOutcome.FAILURE -> Result.failure()
+            }
         }
     }
 }

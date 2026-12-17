@@ -33,14 +33,23 @@ class FakeBackupTransport : BackupTransport {
 
     override suspend fun replace(messageId: Long, file: File) {
         replaced++; seenFiles += file
+        onReplace?.invoke()
         replaceError?.let { throw it }
         lastFileText = file.readText()
     }
 
-    override suspend fun pin(messageId: Long) { pinned = messageId }
+    var pinCalls = 0
+    var pinError: Throwable? = null
+    var onReplace: (() -> Unit)? = null
+
+    override suspend fun pin(messageId: Long) {
+        pinCalls++
+        pinError?.let { throw it }
+        pinned = messageId
+    }
 
     override suspend fun pinnedDocument(): PinnedBackup? =
-        pinnedFile?.let { PinnedBackup(pinnedMessageId, "fid") }
+        if (pinnedFile != null) PinnedBackup(pinnedMessageId, "fid") else pinned?.let { PinnedBackup(it, "fid") }
 
     override suspend fun download(fileId: String, dest: File) { dest.writeText(pinnedFile!!) }
 }
@@ -115,6 +124,44 @@ class BackupManagerTest {
         transport.replaceError = TelegramException(429, "Too Many Requests", 3)
         try { mgr.publish(); org.junit.Assert.fail() } catch (e: TelegramException) { assertEquals(429, e.code) }
         assertTrue(tmp.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test fun pinFailureAfterSendStoresIdAndNextPublishPinsWithoutResending() = runTest {
+        transport.pinError = java.io.IOException("net")
+        try { mgr.publish(); org.junit.Assert.fail() } catch (e: java.io.IOException) { }
+        assertEquals(transport.lastSentId, state.id)
+        transport.pinError = null
+        mgr.publish()
+        assertEquals(1, transport.sent)
+        assertEquals(1, transport.replaced)
+        assertEquals(transport.lastSentId, transport.pinned)
+    }
+
+    @Test fun replaceWhenAlreadyPinnedMakesNoPinCall() = runTest {
+        mgr.publish()
+        val before = transport.pinCalls
+        mgr.publish()
+        assertEquals(before, transport.pinCalls)
+    }
+
+    @Test fun changeDuringPublishTriggersOneMoreReplace() = runTest {
+        mgr.publish()
+        var n = 0
+        transport.onReplace = { if (n++ == 0) repo.saves.value = repo.saves.value + record(id = "late") }
+        mgr.publish()
+        assertEquals(2, transport.replaced)
+        assertTrue(transport.lastFileText!!.contains("late"))
+    }
+
+    @Test fun keepsChangingStopsAfterThreePublishes() = runTest {
+        var n = 0
+        transport.onReplace = { repo.saves.value = repo.saves.value + record(id = "x${n++}") }
+        mgr.publish() // first is a send; seed id so later ones replace
+        val sentBefore = transport.sent
+        transport.replaced = 0
+        mgr.publish()
+        assertEquals(3, transport.replaced)
+        assertEquals(sentBefore, transport.sent)
     }
 
     @Test fun restoreLoadsSavesAndLinks() = runTest {

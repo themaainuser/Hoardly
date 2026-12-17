@@ -72,7 +72,7 @@ class SaveWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             comments = InstagramCommentsSource(InstagramCommentsClient(http, session)),
             poster = TelegramChannelPoster(HttpTelegramApi(token, telegramHttp), channelId),
             thumbs = AndroidThumbnailer(),
-            workDir = { File(ctx.cacheDir, "saves/$it") },
+            workDir = { workDir(ctx, it) },
             thumbDir = File(ctx.filesDir, "thumbs"),
             cookiesFile = {
                 if (session.isLoggedIn) cookieFile.apply { writeText(session.toNetscape()) } else null
@@ -125,6 +125,9 @@ class SaveWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     companion object {
         const val KEY_SAVE_ID = "saveId"
         const val MSG_NOT_SET_UP = "Telegram: bot or channel not set up"
+
+        /** A save's private temp folder: the download, yt-dlp's info JSON and the posted JSON. */
+        fun workDir(context: Context, saveId: String): File = File(context.cacheDir, "saves/$saveId")
     }
 }
 

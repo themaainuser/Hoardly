@@ -2,6 +2,7 @@ package com.qualityhoarder.core
 
 import android.content.Context
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -40,6 +41,7 @@ class AppSettings(context: Context) {
         val backupMessageId = longPreferencesKey("backup_message_id")
         val lastBackupAt = longPreferencesKey("last_backup_at")
         val ytDlpUpdatedAt = longPreferencesKey("ytdlp_updated_at")
+        val permissionsStepDone = booleanPreferencesKey("permissions_step_done")
     }
 
     private fun <T> flowOf(key: Preferences.Key<T>): Flow<T?> = store.data.map { it[key] }
@@ -57,6 +59,8 @@ class AppSettings(context: Context) {
     val backupMessageId: Flow<Long?> = flowOf(K.backupMessageId)
     val lastBackupAt: Flow<Long?> = flowOf(K.lastBackupAt)
     val ytDlpUpdatedAt: Flow<Long?> = flowOf(K.ytDlpUpdatedAt)
+    /** Setup step 5 was gone through; the permissions themselves may still be denied. */
+    val permissionsStepDone: Flow<Boolean> = store.data.map { it[K.permissionsStepDone] ?: false }
 
     suspend fun setChannelId(v: Long?) = set(K.channelId, v)
     suspend fun setChannelTitle(v: String?) = set(K.channelTitle, v)
@@ -68,6 +72,7 @@ class AppSettings(context: Context) {
     suspend fun setBackupMessageId(v: Long?) = set(K.backupMessageId, v)
     suspend fun setLastBackupAt(v: Long?) = set(K.lastBackupAt, v)
     suspend fun setYtDlpUpdatedAt(v: Long?) = set(K.ytDlpUpdatedAt, v)
+    suspend fun setPermissionsStepDone(v: Boolean) = set(K.permissionsStepDone, v)
 
     suspend fun snapshot(): SettingsSnapshot {
         val p = store.data.first()

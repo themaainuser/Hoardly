@@ -48,6 +48,28 @@
         <receiver
             android:name=".notify.RetryReceiver"
             android:exported="false" />
+
+        <activity
+            android:name=".ui.setup.InstagramLoginActivity"
+            android:exported="false"
+            android:label="Instagram login" />
+
+        <!-- The Telegram listener (spec §7.4). -->
+        <service
+            android:name=".bot.ListenerService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Long-polls the owner's Telegram bot to answer Analyze taps"/>
+        </service>
+
+        <!-- BOOT_COMPLETED is a protected broadcast: only the system can send it. -->
+        <receiver
+            android:name=".bot.BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

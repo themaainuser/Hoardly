@@ -23,6 +23,8 @@ interface SaveRepository {
     suspend fun pendingPrompt(saveId: String, since: Long): BotMessageLink?
     /** Replaces every save and link in one transaction. */
     suspend fun replaceAll(saves: List<SaveRecord>, links: List<BotMessageLink>)
+    /** Removes one save. Its message links stay: they only point at posts in the channel. */
+    suspend fun delete(id: String)
 }
 
 @Dao
@@ -46,6 +48,7 @@ abstract class SaveDao {
     )
     abstract suspend fun pendingPrompt(saveId: String, since: Long): BotMessageLink?
 
+    @Query("DELETE FROM saves WHERE id = :id") abstract suspend fun delete(id: String)
     @Query("DELETE FROM saves") abstract suspend fun clearSaves()
     @Query("DELETE FROM bot_messages") abstract suspend fun clearLinks()
 
@@ -75,4 +78,5 @@ class RoomSaveRepository(db: AppDatabase) : SaveRepository {
     override suspend fun allLinks() = dao.allLinks()
     override suspend fun pendingPrompt(saveId: String, since: Long) = dao.pendingPrompt(saveId, since)
     override suspend fun replaceAll(saves: List<SaveRecord>, links: List<BotMessageLink>) = dao.replaceAll(saves, links)
+    override suspend fun delete(id: String) = dao.delete(id)
 }

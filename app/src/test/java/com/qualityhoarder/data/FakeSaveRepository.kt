@@ -38,4 +38,8 @@ class FakeSaveRepository : SaveRepository {
         this.links.clear()
         links.forEach { this.links[it.messageId] = it }
     }
+
+    override suspend fun delete(id: String) {
+        saves.value = saves.value.filterNot { it.id == id }
+    }
 }

@@ -3,6 +3,16 @@
 Date: 2026-12-17
 Status: approved by the owner on 2026-12-17 (v1 is video-only; every format comes later)
 
+> **Amendment, 2026-12-17: the analysis goes through OpenRouter.** The owner decided that GPT-6.3 Astra is called **through OpenRouter**, not OpenAI directly. Setup step 4 already takes an **OpenRouter API key** (`sk-or-…`), checked with `GET https://openrouter.ai/api/v1/key`, and stored as `SecretKey.OPENROUTER_KEY`. That step is optional ("Skip for now") until Analyze exists. For Task 13 this supersedes every OpenAI-specific detail below (§5, §6.4, §7.4's video upload, §7.5's request shape, §8 risk 1):
+> - **The model can't take video.** OpenRouter's public model list (checked 2026-12-17) gives `openai/gpt-6.3-astra` the input modalities `file, image, text, audio`, with **no video**. OpenAI's `video_read` tool and Files upload don't exist there. Pricing is the same: $8 per 1M input tokens and $40 per 1M output (the `:batch` variant is $4 / $20).
+> - **So the request becomes** `POST https://openrouter.ai/api/v1/responses` (or `/chat/completions`) with model `openai/gpt-6.3-astra`, containing:
+>   - about 12 still frames from the video (`MediaMetadataRetriever`, about 1024 px, JPEG) as image parts
+>   - the video's audio track as one audio part: the Responses API's `input_audio` accepts `wav` or `mp3` base64, so decode the AAC to PCM and write a WAV
+>   - the caption, comments, note and idea as text
+> - **Refinements** send the previous analysis text plus the instruction (there's no `previous_response_id` dependency).
+> - **There are no uploaded files,** so the daily OpenAI-file janitor isn't needed.
+> - **The alternative, if the owner wants the model to take the whole video file:** OpenRouter documents `input_video` (base64 `data:video/mp4`) for other models, e.g. Google Gemini.
+
 ## 1. What this is and why
 
 QualityHoarder is a personal Android app for one person, the owner. When a reel catches their eye, they share it to the app. The app saves it to the owner's own private Telegram channel with everything around it:

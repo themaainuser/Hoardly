@@ -67,6 +67,10 @@ class BackupManager(
     private val clock: () -> Long,
 ) {
     suspend fun publish() {
+        // No stored id, e.g. the backup check failed on a new phone: a backup already pinned in the
+        // channel is merged in and adopted, so this replaces it with old plus new instead of pinning
+        // a new file that leaves the old saves unreachable.
+        if (settings.messageId() == null) transport.pinnedDocument()?.let { merge(it) }
         var content = readContent()
         repeat(MAX_PUBLISHES) {
             publishOnce(content)
@@ -123,17 +127,43 @@ class BackupManager(
         transport.pin(id)
     }
 
-    /** Restores from the pinned backup; the number of saves, or null when there is none. */
+    /**
+     * Replaces every save and link with the pinned backup; the number of saves, or null when there
+     * is none. It deletes anything newer on this phone, so it is only for setup's restores (AUTO on
+     * an empty phone, or after the owner confirms). Everything else, including the bot controller
+     * (Task 13) meeting a tapped save it doesn't know, must use [mergeRestore].
+     */
     suspend fun restore(): Int? {
         val pinned = transport.pinnedDocument() ?: return null
+        val snap = download(pinned)
+        repo.replaceAll(snap.saves, snap.links)
+        settings.setMessageId(pinned.messageId)
+        return snap.saves.size
+    }
+
+    /**
+     * Adds the pinned backup's saves and links that this phone doesn't have, and adopts the pinned
+     * message. Nothing is replaced or deleted. The number of saves added, or null when nothing is
+     * pinned.
+     */
+    suspend fun mergeRestore(): Int? {
+        val pinned = transport.pinnedDocument() ?: return null
+        return merge(pinned)
+    }
+
+    private suspend fun merge(pinned: PinnedBackup): Int {
+        val snap = download(pinned)
+        val added = repo.mergeAll(snap.saves, snap.links)
+        settings.setMessageId(pinned.messageId)
+        return added
+    }
+
+    private suspend fun download(pinned: PinnedBackup): BackupSnapshot {
         tmpDir.mkdirs()
         val file = File.createTempFile("restore-", ".json", tmpDir)
         try {
             transport.download(pinned.fileId, file)
-            val snap = BackupCodec.decode(file.readText())
-            repo.replaceAll(snap.saves, snap.links)
-            settings.setMessageId(pinned.messageId)
-            return snap.saves.size
+            return BackupCodec.decode(file.readText())
         } finally {
             file.delete()
         }

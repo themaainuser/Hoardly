@@ -51,6 +51,10 @@ data class SetupUiState(
     /** Every required step is done; an optional step (the OpenAI key) is not needed. */
     val allDone: Boolean get() = SetupStep.entries.filterNot { it.optional }.all(::isDone)
 
+    /** The linked channel's backup check failed: setup offers "Check again", with no new admin event. */
+    val canCheckChannelAgain: Boolean
+        get() = channelDone && channelPhase == ChannelPhase.IDLE && notice == ChannelRestore.MSG_FAILED
+
     /** The step the walk-through shows: the first one neither done nor skipped. */
     val firstIncomplete: SetupStep? get() = SetupStep.entries.firstOrNull { !isDone(it) && !isSkipped(it) }
 }

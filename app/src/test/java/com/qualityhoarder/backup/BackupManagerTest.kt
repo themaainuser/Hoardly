@@ -184,4 +184,49 @@ class BackupManagerTest {
     @Test fun restoreNullWhenNothingPinned() = runTest {
         assertNull(mgr.restore())
     }
+
+    // ---- F7: merge restore ----
+
+    @Test fun mergeRestoreKeepsLocalRowsInsertsMissingAndDeletesNothing() = runTest {
+        val newerLocal = record(id = "s1", note = "edited on this phone")
+        repo.replaceAll(listOf(newerLocal, record(id = "local-only")), listOf(link(messageId = 900L, saveId = "local-only")))
+        transport.pinnedFile = snapshotWith(3)                         // s1 (older), s2, s3 and link 100
+        assertEquals(2, mgr.mergeRestore())
+        assertEquals(setOf("s1", "s2", "s3", "local-only"), repo.all().map { it.id }.toSet())
+        assertEquals(newerLocal, repo.get("s1"))
+        assertEquals(setOf(100L, 900L), repo.allLinks().map { it.messageId }.toSet())
+        assertEquals(777L, state.id)
+        assertTrue(tmp.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test fun mergeRestoreNullWhenNothingPinned() = runTest {
+        repo.replaceAll(listOf(record(id = "keep")), emptyList())
+        assertNull(mgr.mergeRestore())
+        assertEquals(listOf("keep"), repo.all().map { it.id })
+    }
+
+    // ---- F6: no stored id but a backup is pinned (a failed check on a new phone) ----
+
+    @Test fun publishWithNoStoredIdMergesThePinnedBackupAdoptsItAndReplaces() = runTest {
+        repo.replaceAll(listOf(record(id = "new-on-this-phone")), emptyList())
+        transport.pinnedFile = snapshotWith(2)
+        mgr.publish()
+        assertEquals(0, transport.sent)
+        assertEquals(1, transport.replaced)
+        assertEquals(0, transport.pinCalls)                            // already the pinned message
+        assertEquals(777L, state.id)
+        assertEquals(setOf("s1", "s2", "new-on-this-phone"), repo.all().map { it.id }.toSet())
+        val published = BackupCodec.decode(transport.lastFileText!!)
+        assertEquals(setOf("s1", "s2", "new-on-this-phone"), published.saves.map { it.id }.toSet())
+        assertEquals(1, published.links.size)
+    }
+
+    @Test fun publishWithAStoredIdDoesNotLookAtThePinnedBackup() = runTest {
+        mgr.publish()                                                   // sends and stores an id
+        transport.pinnedFile = snapshotWith(2)
+        transport.pinnedMessageId = transport.lastSentId!!
+        mgr.publish()
+        assertTrue(repo.all().isEmpty())                               // nothing merged
+        assertEquals(1, transport.replaced)
+    }
 }

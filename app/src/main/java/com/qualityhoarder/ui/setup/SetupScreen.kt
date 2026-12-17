@@ -77,6 +77,11 @@ fun SetupScreen(vm: SetupViewModel, redoStep: SetupStep?, onDone: () -> Unit) {
         ) {
             state.notice?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary) }
             if (redoStep == null || redoStep == SetupStep.CHANNEL) {
+                if (state.canCheckChannelAgain) OutlinedButton(onClick = vm::checkChannelAgain) { Text("Check again") }
+                // The channel card shows this itself while it is open.
+                if (state.channelPhase == ChannelPhase.RESTORING && active != SetupStep.CHANNEL) {
+                    Busy("Looking for a backup in your channel…")
+                }
                 state.restoreOffer?.let { count -> RestoreOffer(count, onConfirm = vm::confirmRestore) }
             }
             for (step in SetupStep.entries) {

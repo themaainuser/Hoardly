@@ -80,6 +80,26 @@ class SetupViewModel(private val app: Application) : AndroidViewModel(app) {
         if (activeStep == SetupStep.CHANNEL) startPolling()
     }
 
+    /**
+     * The backup check after linking failed: runs it (and the restore decision) again for the
+     * linked channel, without waiting for a new admin event.
+     */
+    fun checkChannelAgain() {
+        if (!_state.value.canCheckChannelAgain) return
+        _state.update { it.copy(channelPhase = ChannelPhase.RESTORING, notice = null, restoreOffer = null) }
+        viewModelScope.launch {
+            val token = withContext(Dispatchers.IO) { secrets.get(SecretKey.BOT_TOKEN) }
+            val chatId = settings.channelId.first()
+            val after = if (token.isNullOrBlank() || chatId == null) {
+                ChannelRestore.AfterLink(ChannelRestore.MSG_FAILED, null)
+            } else {
+                restore.afterLink(HttpTelegramApi(token, http), chatId)
+            }
+            _state.update { it.copy(channelPhase = ChannelPhase.IDLE, notice = after.notice, restoreOffer = after.offer) }
+            load()
+        }
+    }
+
     /** The owner confirmed replacing this phone's saves with the channel's backup. */
     fun confirmRestore() {
         if (_state.value.restoreOffer == null || _state.value.channelPhase == ChannelPhase.RESTORING) return

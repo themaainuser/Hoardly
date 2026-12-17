@@ -23,6 +23,11 @@ interface SaveRepository {
     suspend fun pendingPrompt(saveId: String, since: Long): BotMessageLink?
     /** Replaces every save and link in one transaction. */
     suspend fun replaceAll(saves: List<SaveRecord>, links: List<BotMessageLink>)
+    /**
+     * Inserts the saves and links whose ids are missing, in one transaction. Never replaces or
+     * deletes a row, so a newer local version of a save wins. Returns the number of saves inserted.
+     */
+    suspend fun mergeAll(saves: List<SaveRecord>, links: List<BotMessageLink>): Int
     /** Removes one save. Its message links stay: they only point at posts in the channel. */
     suspend fun delete(id: String)
 }
@@ -48,6 +53,10 @@ abstract class SaveDao {
     )
     abstract suspend fun pendingPrompt(saveId: String, since: Long): BotMessageLink?
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertSavesIfMissing(saves: List<SaveRecord>)
+    @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertLinksIfMissing(links: List<BotMessageLink>)
+    @Query("SELECT COUNT(*) FROM saves") abstract suspend fun saveCount(): Int
+
     @Query("DELETE FROM saves WHERE id = :id") abstract suspend fun delete(id: String)
     @Query("DELETE FROM saves") abstract suspend fun clearSaves()
     @Query("DELETE FROM bot_messages") abstract suspend fun clearLinks()
@@ -55,6 +64,14 @@ abstract class SaveDao {
     @Transaction
     open suspend fun replaceAll(saves: List<SaveRecord>, links: List<BotMessageLink>) {
         clearSaves(); clearLinks(); upsertSaves(saves); upsertLinks(links)
+    }
+
+    /** Counted rather than read from the insert ids, which say nothing certain about ignored rows. */
+    @Transaction
+    open suspend fun mergeAll(saves: List<SaveRecord>, links: List<BotMessageLink>): Int {
+        val before = saveCount()
+        insertSavesIfMissing(saves); insertLinksIfMissing(links)
+        return saveCount() - before
     }
 }
 
@@ -78,5 +95,6 @@ class RoomSaveRepository(db: AppDatabase) : SaveRepository {
     override suspend fun allLinks() = dao.allLinks()
     override suspend fun pendingPrompt(saveId: String, since: Long) = dao.pendingPrompt(saveId, since)
     override suspend fun replaceAll(saves: List<SaveRecord>, links: List<BotMessageLink>) = dao.replaceAll(saves, links)
+    override suspend fun mergeAll(saves: List<SaveRecord>, links: List<BotMessageLink>): Int = dao.mergeAll(saves, links)
     override suspend fun delete(id: String) = dao.delete(id)
 }

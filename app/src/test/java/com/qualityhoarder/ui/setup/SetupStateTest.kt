@@ -46,6 +46,22 @@ class SetupStateTest {
     @Test fun openAiIsTheOnlyOptionalStep() =
         assertEquals(listOf(SetupStep.OPENAI), SetupStep.entries.filter { it.optional })
 
+    // ---- F6: "Check again" after a failed backup check ----
+
+    private val linkedButCheckFailed =
+        SetupUiState(botDone = true, channelDone = true, notice = "Couldn't check your channel for a backup")
+
+    @Test fun checkAgainIsOfferedWhenTheBackupCheckFailedForALinkedChannel() =
+        assertTrue(linkedButCheckFailed.canCheckChannelAgain)
+
+    @Test fun checkAgainIsNotOfferedOtherwise() {
+        assertFalse(linkedButCheckFailed.copy(notice = "Restored 3 saves from your channel").canCheckChannelAgain)
+        assertFalse(linkedButCheckFailed.copy(notice = null).canCheckChannelAgain)
+        assertFalse(linkedButCheckFailed.copy(channelDone = false).canCheckChannelAgain)
+        assertFalse(linkedButCheckFailed.copy(channelPhase = ChannelPhase.RESTORING).canCheckChannelAgain)
+        assertFalse(linkedButCheckFailed.copy(channelPhase = ChannelPhase.WAITING).canCheckChannelAgain)
+    }
+
     @Test fun settingsSummaryForAMissingKeySaysItIsNeededForAnalyze() {
         assertEquals("Not set (needed for Analyze)", stepSummary(SetupStep.OPENAI, SetupUiState()))
         assertEquals("Key saved", stepSummary(SetupStep.OPENAI, SetupUiState(openAiDone = true)))

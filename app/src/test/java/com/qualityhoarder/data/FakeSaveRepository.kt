@@ -39,6 +39,15 @@ class FakeSaveRepository : SaveRepository {
         links.forEach { this.links[it.messageId] = it }
     }
 
+    /** Like Room's IGNORE inserts: only missing ids go in, the first of any duplicate wins. */
+    override suspend fun mergeAll(saves: List<SaveRecord>, links: List<BotMessageLink>): Int {
+        val have = this.saves.value.map { it.id }.toSet()
+        val added = saves.filter { it.id !in have }.distinctBy { it.id }
+        this.saves.value = this.saves.value + added
+        links.forEach { this.links.putIfAbsent(it.messageId, it) }
+        return added.size
+    }
+
     override suspend fun delete(id: String) {
         saves.value = saves.value.filterNot { it.id == id }
     }

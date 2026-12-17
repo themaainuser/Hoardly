@@ -302,7 +302,7 @@ class SavePipeline(
         const val MSG_LOGIN = "Instagram login needed"
         const val MSG_RATE_LIMITED = "Instagram is limiting requests, will retry"
         // The shipped yt-dlp can't tell an expired session from a block, hence the login hint.
-        const val MSG_BLOCKED = "Instagram blocked the download. Try again later, or log in again in QualityHoarder."
+        const val MSG_BLOCKED = "Instagram blocked the download. Try again later, or log in again in Hoardly."
         const val MSG_DOWNLOAD = "Download failed"
         const val MSG_NOT_VIDEO = "Not a video, not saved"
         const val MSG_NOT_FOUND = "Save not found"

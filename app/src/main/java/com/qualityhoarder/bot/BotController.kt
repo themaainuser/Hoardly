@@ -152,8 +152,8 @@ class BotController(
         /** An unanswered prompt younger than this blocks a new one. */
         const val PROMPT_WAIT_MS = 60 * 60 * 1000L
 
-        const val MSG_ADD_KEY_SHORT = "Add your OpenRouter key in QualityHoarder first"
-        const val MSG_ADD_KEY = "Add your OpenRouter key in QualityHoarder (Settings) to use Analyze."
+        const val MSG_ADD_KEY_SHORT = "Add your OpenRouter key in Hoardly first"
+        const val MSG_ADD_KEY = "Add your OpenRouter key in Hoardly (Settings) to use Analyze."
         const val MSG_ALREADY_WAITING = "Already waiting for your idea above."
         const val MSG_PROMPT = "💭 How should I analyze this video? Reply to this post with your own idea, " +
             "or pick one below. The video, caption and comments are always included."

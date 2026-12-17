@@ -278,8 +278,8 @@ class AnalysisJobRunnerTest {
     }
 
     @Test fun failPostsTheGivenReason() = runTest {
-        runner().fail(analyze, "No OpenRouter key in QualityHoarder")
-        assertEquals(failureText("No OpenRouter key in QualityHoarder"), api.edits.single().text)
+        runner().fail(analyze, "No OpenRouter key in Hoardly")
+        assertEquals(failureText("No OpenRouter key in Hoardly"), api.edits.single().text)
         assertEquals(promptLink(), repo.links[PLACEHOLDER])
     }
 

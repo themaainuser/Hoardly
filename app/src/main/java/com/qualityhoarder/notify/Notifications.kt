@@ -94,7 +94,7 @@ object Notifications {
     }
 
     fun sessionExpired(context: Context) {
-        val text = "Instagram login expired. Open QualityHoarder to log in again."
+        val text = "Instagram login expired. Open Hoardly to log in again."
         val n = NotificationCompat.Builder(context, CHANNEL_ALERTS)
             .setSmallIcon(android.R.drawable.stat_sys_warning)
             .setContentTitle("Instagram login expired")

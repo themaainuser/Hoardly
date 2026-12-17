@@ -41,7 +41,7 @@ internal fun PermissionsStep(state: SetupUiState, vm: SetupViewModel) {
         MakerBackgroundHelp(onDone = vm::completePermissions)
         return
     }
-    Text("QualityHoarder answers your Analyze taps from the background, so it needs these:")
+    Text("Hoardly answers your Analyze taps from the background, so it needs these:")
     PermissionRow(
         label = "Notifications",
         granted = state.notificationsAllowed,
@@ -83,7 +83,7 @@ private fun MakerBackgroundHelp(onDone: () -> Unit) {
     Text("One more setting for your $maker phone", style = MaterialTheme.typography.titleSmall)
     Text(
         "$maker phones can stop apps that run in the background. Turn on Autostart (or allow " +
-            "background activity) for QualityHoarder, so it keeps listening for your Analyze taps.",
+            "background activity) for Hoardly, so it keeps listening for your Analyze taps.",
     )
     Button(onClick = { openMakerSettings(context) }) { Text("Open settings") }
     TextButton(onClick = onDone) { Text("Done") }

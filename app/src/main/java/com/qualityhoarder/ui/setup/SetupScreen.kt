@@ -66,7 +66,7 @@ fun SetupScreen(vm: SetupViewModel, redoStep: SetupStep?, onDone: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (redoStep == null) "Set up QualityHoarder" else "Redo: ${redoStep.title}") },
+                title = { Text(if (redoStep == null) "Set up Hoardly" else "Redo: ${redoStep.title}") },
                 actions = { if (redoStep != null) TextButton(onClick = onDone) { Text("Done") } },
             )
         },
@@ -117,7 +117,7 @@ fun stepSummary(step: SetupStep, state: SetupUiState): String = when (step) {
 @Composable
 private fun RestoreOffer(localCount: Int, onConfirm: () -> Unit) {
     var confirming by remember { mutableStateOf(false) }
-    Text("Your channel has a QualityHoarder backup.", style = MaterialTheme.typography.bodyMedium)
+    Text("Your channel has a Hoardly backup.", style = MaterialTheme.typography.bodyMedium)
     OutlinedButton(onClick = { confirming = true }) { Text("Restore from channel backup") }
     if (confirming) {
         AlertDialog(
@@ -201,7 +201,7 @@ private fun InstagramStep(state: SetupUiState, vm: SetupViewModel) {
     val login = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         vm.onInstagramLogin(it.resultCode == Activity.RESULT_OK)
     }
-    Text("Log in to Instagram so QualityHoarder can collect comments. A spare account is safer than your main one.")
+    Text("Log in to Instagram so Hoardly can collect comments. A spare account is safer than your main one.")
     Button(onClick = { login.launch(Intent(context, InstagramLoginActivity::class.java)) }) {
         Text(if (state.instagramDone) "Log in again" else "Log in to Instagram")
     }

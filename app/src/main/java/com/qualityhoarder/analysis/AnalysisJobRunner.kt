@@ -204,7 +204,7 @@ class AnalysisJobRunner(
         const val MSG_EMPTY = "No answer from the model"
         const val MSG_REFUSED = "OpenRouter refused the request"
         const val MSG_NOT_FOUND = "Save not found"
-        const val MSG_NO_KEY = "No OpenRouter key in QualityHoarder"
+        const val MSG_NO_KEY = "No OpenRouter key in Hoardly"
         const val MSG_TELEGRAM_BUSY = "Telegram is busy"
         const val MSG_TELEGRAM_REFUSED = "Telegram refused the post"
         const val MSG_UNEXPECTED = "Something went wrong"

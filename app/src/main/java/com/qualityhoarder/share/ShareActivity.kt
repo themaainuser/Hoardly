@@ -143,7 +143,7 @@ private fun ShareSheet(link: SourceLink, savedOn: String?, onSave: (String?) -> 
     ModalBottomSheet(onDismissRequest = onSkip, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).imePadding().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Save to QualityHoarder", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Text("Save to Hoardly", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 TextButton(onClick = onCancel) { Text("✕") }
             }
             Text(shorten(link.url), style = MaterialTheme.typography.bodyMedium)
@@ -174,7 +174,7 @@ private fun ShareSheet(link: SourceLink, savedOn: String?, onSave: (String?) -> 
 private fun OpeningSheet(onCancel: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onCancel, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).navigationBarsPadding()) {
-            Text("Save to QualityHoarder", style = MaterialTheme.typography.titleMedium)
+            Text("Save to Hoardly", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)

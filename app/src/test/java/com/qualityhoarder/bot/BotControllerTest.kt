@@ -68,7 +68,7 @@ class BotControllerTest {
     @Test fun aTapWithNoKeyIsAnsweredAndNothingIsPosted() = runTest {
         hasKey = false
         controller.handle(BotAction.AnalyzeTapped("cb-1", "save-1", tapped))
-        assertEquals(listOf("cb-1" to "Add your OpenRouter key in QualityHoarder first"), api.answers)
+        assertEquals(listOf("cb-1" to "Add your OpenRouter key in Hoardly first"), api.answers)
         assertTrue(api.sent.isEmpty())
         assertTrue(repo.links.isEmpty())
     }
@@ -205,7 +205,7 @@ class BotControllerTest {
         hasKey = false
         controller.handle(BotAction.IdeaChosen("cb-2", "save-1", useNote = false, promptMessageId = 50L))
         val sent = api.sent.single()
-        assertEquals("Add your OpenRouter key in QualityHoarder (Settings) to use Analyze.", sent.text)
+        assertEquals("Add your OpenRouter key in Hoardly (Settings) to use Analyze.", sent.text)
         assertFalse(sent.html)
         assertEquals(50L, sent.replyTo)
         assertTrue(launcher.launched.isEmpty())
@@ -233,7 +233,7 @@ class BotControllerTest {
     @Test fun aRevisionWithNoKeyExplainsWhereToAddIt() = runTest {
         hasKey = false
         controller.handle(BotAction.RefineReplied("save-1", 70L, 71L, "shorter", null, "🔍 old"))
-        assertEquals("Add your OpenRouter key in QualityHoarder (Settings) to use Analyze.", api.sent.single().text)
+        assertEquals("Add your OpenRouter key in Hoardly (Settings) to use Analyze.", api.sent.single().text)
         assertTrue(launcher.launched.isEmpty())
     }
 

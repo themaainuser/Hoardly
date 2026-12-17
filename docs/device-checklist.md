@@ -1,4 +1,4 @@
-# QualityHoarder device checklist
+# Hoardly device checklist
 
 Run these on the real phone with the signed release APK. Each step lists the expected result. Note any failure with the step number.
 
@@ -9,7 +9,7 @@ Do this before anything else. These two files are in the project root:
 - `release.jks`
 - `keystore.properties`
 
-The project folder is inside OneDrive, so both files are already synced to your private OneDrive. That counts as one backup. Keep a second copy somewhere offline, for example a USB drive or a password manager attachment. Never share the QualityHoarder folder or these two files publicly or with anyone, and never commit them to git.
+The project folder is inside OneDrive, so both files are already synced to your private OneDrive. That counts as one backup. Keep a second copy somewhere offline, for example a USB drive or a password manager attachment. Never share the project folder or these two files publicly or with anyone, and never commit them to git.
 
 Without them you cannot build updates that install over the existing app. You would have to uninstall and reinstall, which wipes the local data. Your saves are still in the Telegram channel backup, so you can restore them, but the key is much easier to keep.
 
@@ -31,7 +31,7 @@ Alternative without adb: copy `app\build\outputs\apk\release\app-release.apk` to
 
 ## Saving
 
-1. **Instagram reel.** Share a reel from Instagram to QualityHoarder. Expected:
+1. **Instagram reel.** Share a reel from Instagram to Hoardly. Expected:
    - The bottom sheet shows "What caught your eye? (optional)".
    - The download is 20 MB or less.
    - 50 comments are saved.
@@ -55,7 +55,7 @@ Alternative without adb: copy `app\build\outputs\apk\release\app-release.apk` to
 
 Analysis runs GPT-6.3 Astra through OpenRouter, with the OpenRouter key stored in the app. The phone sends 12 still frames and the audio track (as a WAV file) with the caption, the comments, your note and your idea. The video is downloaded again for this and deleted from the phone as soon as the frames and audio are read.
 
-1. **No key set.** Do this only if you skipped the OpenRouter step in setup. Tap 🔍 Analyze under a saved reel. Expected: a small pop-up "Add your OpenRouter key in QualityHoarder first", and nothing is posted in the channel.
+1. **No key set.** Do this only if you skipped the OpenRouter step in setup. Tap 🔍 Analyze under a saved reel. Expected: a small pop-up "Add your OpenRouter key in Hoardly first", and nothing is posted in the channel.
 2. **Set the key.** Settings, then Redo next to the OpenRouter step. Paste your key (it starts with `sk-or-`) and tap Check. Expected: the key is accepted. Your OpenRouter account needs credits.
 3. **A tap, then the idea prompt.** Tap 🔍 Analyze under a saved reel. Expected: the button stops spinning, and the bot replies to the video with "💭 How should I analyze this video? Reply to this post with your own idea, or pick one below. The video, caption and comments are always included." The buttons are "Video + my note" (only when the save has a note) and "Video only, suggest ideas".
 4. **Tap twice.** Tap 🔍 Analyze again on the same reel within an hour. Expected: a pop-up "Already waiting for your idea above." and no second prompt. A tap from anyone other than you does nothing.

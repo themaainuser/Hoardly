@@ -66,7 +66,7 @@ class OpenRouterClientTest {
         assertEquals("POST", req.method)
         assertEquals("/api/v1/chat/completions", req.path)
         assertEquals("Bearer $key", req.getHeader("Authorization"))
-        assertEquals("QualityHoarder", req.getHeader("X-Title"))
+        assertEquals("Hoardly", req.getHeader("X-Title"))
         assertTrue(req.getHeader("Content-Type")!!.startsWith("application/json"))
 
         val json = Json.parseToJsonElement(req.body.readUtf8()).jsonObject

@@ -51,7 +51,7 @@ fun HomeScreen(onOpenSettings: () -> Unit, vm: HomeViewModel = viewModel()) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("QualityHoarder") },
+                title = { Text("Hoardly") },
                 actions = { TextButton(onClick = onOpenSettings) { Text("Settings") } },
             )
         },
@@ -66,7 +66,7 @@ fun HomeScreen(onOpenSettings: () -> Unit, vm: HomeViewModel = viewModel()) {
                 }
                 list.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
-                        "Share a reel to QualityHoarder to see it here.",
+                        "Share a reel to Hoardly to see it here.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }

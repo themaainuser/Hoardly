@@ -55,7 +55,7 @@ class OpenRouterClient(
                 Request.Builder()
                     .url(baseUrl.newBuilder().addPathSegments("api/v1/chat/completions").build())
                     .header("Authorization", "Bearer $key")
-                    .header("X-Title", "QualityHoarder")
+                    .header("X-Title", "Hoardly")
                     .post(requestJson(prompt, frames, wav).toRequestBody(JSON))
                     .build()
             } catch (e: IllegalArgumentException) {

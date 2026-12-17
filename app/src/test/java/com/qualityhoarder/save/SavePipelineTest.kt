@@ -314,7 +314,7 @@ class SavePipelineTest {
         assertFalse(pipeline.lastSessionExpired)
         assertEquals(
             PipelineResult.Failed(
-                "Instagram blocked the download. Try again later, or log in again in QualityHoarder.",
+                "Instagram blocked the download. Try again later, or log in again in Hoardly.",
                 sessionExpired = false,
             ),
             pipeline.run(id),
@@ -323,7 +323,7 @@ class SavePipelineTest {
         assertEquals(2, rec().attempts)
         assertFalse(pipeline.lastSessionExpired)
         assertEquals(SaveStatus.FAILED, rec().status)
-        assertEquals("Instagram blocked the download. Try again later, or log in again in QualityHoarder.", rec().error)
+        assertEquals("Instagram blocked the download. Try again later, or log in again in Hoardly.", rec().error)
     }
 
     @Test fun rateLimitAfterOtherRetriesFailsOnceTwoAttemptsAreUsed() = runTest {
@@ -332,7 +332,7 @@ class SavePipelineTest {
         workDir(id).deleteRecursively()                               // attempt 2 must probe again
         media.probeError = IOException(loginOrRateLimit)
         assertEquals(
-            PipelineResult.Failed("Instagram blocked the download. Try again later, or log in again in QualityHoarder."),
+            PipelineResult.Failed("Instagram blocked the download. Try again later, or log in again in Hoardly."),
             pipeline.run(id),
         )
     }

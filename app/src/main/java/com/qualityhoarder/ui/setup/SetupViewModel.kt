@@ -36,7 +36,7 @@ class SetupViewModel(private val app: Application) : AndroidViewModel(app) {
     private val secrets = KeystoreSecretStore(app)
     private val restore = ChannelRestore(app, settings, RoomSaveRepository(AppDatabase.get(app)))
 
-    // No logging interceptor anywhere: Telegram URLs carry the bot token, OpenAI requests the key.
+    // No logging interceptor anywhere: Telegram URLs carry the bot token, the OpenRouter check carries the key.
     private val http = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
@@ -154,14 +154,14 @@ class SetupViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun submitOpenAiKey(raw: String) {
+    fun submitOpenRouterKey(raw: String) {
         val key = raw.trim()
         if (key.isEmpty() || _state.value.checking) return
         _state.update { it.copy(checking = true, keyError = null) }
         viewModelScope.launch {
-            val error = when (OpenAiKeyChecker(http).check(key)) {
+            val error = when (OpenRouterKeyChecker(http).check(key)) {
                 KeyCheck.VALID -> {
-                    withContext(Dispatchers.IO) { secrets.put(SecretKey.OPENAI_KEY, key) }
+                    withContext(Dispatchers.IO) { secrets.put(SecretKey.OPENROUTER_KEY, key) }
                     null
                 }
                 KeyCheck.REJECTED -> "That key was rejected"
@@ -172,9 +172,9 @@ class SetupViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** The OpenAI key is optional (only Analyze needs it): the walk-through moves on to Permissions. */
-    fun skipOpenAi() {
-        _state.update { it.copy(openAiSkipped = true, keyError = null) }
+    /** The OpenRouter key is optional (only Analyze needs it): the walk-through moves on to Permissions. */
+    fun skipOpenRouter() {
+        _state.update { it.copy(openRouterSkipped = true, keyError = null) }
     }
 
     /** The last step: once it's recorded, [load] starts the listener. */
@@ -194,7 +194,7 @@ class SetupViewModel(private val app: Application) : AndroidViewModel(app) {
         val s = settings.snapshot()
         val permissionsDone = settings.permissionsStepDone.first()
         val (token, key) = withContext(Dispatchers.IO) {
-            secrets.get(SecretKey.BOT_TOKEN) to secrets.get(SecretKey.OPENAI_KEY)
+            secrets.get(SecretKey.BOT_TOKEN) to secrets.get(SecretKey.OPENROUTER_KEY)
         }
         val instagram = readSession()?.isLoggedIn == true
         _state.update {
@@ -206,7 +206,7 @@ class SetupViewModel(private val app: Application) : AndroidViewModel(app) {
                 channelDone = s.channelId != null && s.ownerUserId != null,
                 instagramDone = instagram,
                 instagramUsername = if (instagram) it.instagramUsername else null,
-                openAiDone = !key.isNullOrBlank(),
+                openRouterDone = !key.isNullOrBlank(),
                 permissionsDone = permissionsDone,
                 notificationsAllowed = notificationsAllowed(),
                 batteryUnrestricted = batteryUnrestricted(),

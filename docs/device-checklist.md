@@ -23,7 +23,7 @@ Alternative without adb: copy `app\build\outputs\apk\release\app-release.apk` to
 
 ## First run and setup
 
-- [ ] Open the app and finish the setup steps and the maker-specific background screen. The OpenAI key step has "Skip for now"; Analyze needs the key later.
+- [ ] Open the app and finish the setup steps and the maker-specific background screen. The OpenRouter key step (a key starting with sk-or-) has "Skip for now"; Analyze needs the key later.
 - [ ] Settings → Update downloader once before your first share.
 - [ ] Deny notifications when asked. Nothing crashes, and saving and listening still work (you just see no notification).
 - [ ] After a reinstall with existing saves, setup offers "Restore from channel backup" rather than silently replacing them.

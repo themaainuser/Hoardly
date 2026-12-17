@@ -91,7 +91,7 @@ fun SetupScreen(vm: SetupViewModel, redoStep: SetupStep?, onDone: () -> Unit) {
                         SetupStep.BOT -> BotStep(state, vm)
                         SetupStep.CHANNEL -> ChannelStep(state, vm)
                         SetupStep.INSTAGRAM -> InstagramStep(state, vm)
-                        SetupStep.OPENAI -> OpenAiStep(state, vm, canSkip = redoStep == null)
+                        SetupStep.OPENROUTER -> OpenRouterStep(state, vm, canSkip = redoStep == null)
                         SetupStep.PERMISSIONS -> PermissionsStep(state, vm)
                     }
                 }
@@ -109,7 +109,7 @@ fun stepSummary(step: SetupStep, state: SetupUiState): String = when (step) {
         state.instagramUsername != null -> "Logged in as @${state.instagramUsername}"
         else -> "Logged in"
     }
-    SetupStep.OPENAI -> if (state.openAiDone) "Key saved" else "Not set (needed for Analyze)"
+    SetupStep.OPENROUTER -> if (state.openRouterDone) "Set" else "Not set (needed for Analyze)"
     SetupStep.PERMISSIONS -> if (state.permissionsDone) "Done" else "Not done yet"
 }
 
@@ -208,16 +208,16 @@ private fun InstagramStep(state: SetupUiState, vm: SetupViewModel) {
 }
 
 @Composable
-private fun OpenAiStep(state: SetupUiState, vm: SetupViewModel, canSkip: Boolean) {
+private fun OpenRouterStep(state: SetupUiState, vm: SetupViewModel, canSkip: Boolean) {
     var key by remember { mutableStateOf("") }
-    Text("Paste your OpenAI API key. It's checked with a free call that lists models. Only Analyze needs it, so you can add it later in Settings.")
-    SecretField(key, { key = it }, "OpenAI API key")
+    Text("Paste your OpenRouter API key (starts with sk-or-). Needed only for Analyze.")
+    SecretField(key, { key = it }, "OpenRouter API key")
     state.keyError?.let { ErrorText(it) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = { vm.submitOpenAiKey(key) }, enabled = !state.checking && key.isNotBlank()) {
+        Button(onClick = { vm.submitOpenRouterKey(key) }, enabled = !state.checking && key.isNotBlank()) {
             Text(if (state.checking) "Checking…" else "Check key")
         }
-        if (canSkip) OutlinedButton(onClick = vm::skipOpenAi, enabled = !state.checking) { Text("Skip for now") }
+        if (canSkip) OutlinedButton(onClick = vm::skipOpenRouter, enabled = !state.checking) { Text("Skip for now") }
     }
 }
 

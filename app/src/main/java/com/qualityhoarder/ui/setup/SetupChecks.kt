@@ -16,17 +16,25 @@ import okhttp3.Request
 
 enum class KeyCheck { VALID, REJECTED, UNKNOWN }
 
-/** Checks an OpenAI key with the free model list. The key is never logged or put in an error. */
-class OpenAiKeyChecker(
+/**
+ * Checks an OpenRouter key (analysis runs GPT-6.3 Astra through OpenRouter) with OpenRouter's
+ * key-check endpoint, `GET /api/v1/key`: 200 is valid, 401 rejected, anything else or a network
+ * error unknown. The key is never logged or put in an error.
+ */
+class OpenRouterKeyChecker(
     private val client: OkHttpClient,
-    private val baseUrl: HttpUrl = "https://api.openai.com/".toHttpUrl(),
+    private val baseUrl: HttpUrl = DEFAULT_BASE_URL,
 ) {
+    companion object {
+        val DEFAULT_BASE_URL: HttpUrl = "https://openrouter.ai/".toHttpUrl()
+    }
+
     suspend fun check(rawKey: String): KeyCheck = withContext(Dispatchers.IO) {
         val key = rawKey.trim()
         if (key.isEmpty()) return@withContext KeyCheck.REJECTED
         val request = try {
             Request.Builder()
-                .url(baseUrl.newBuilder().addPathSegments("v1/models").build())
+                .url(baseUrl.newBuilder().addPathSegments("api/v1/key").build())
                 .header("Authorization", "Bearer $key")
                 .get()
                 .build()

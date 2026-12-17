@@ -8,7 +8,7 @@ enum class SetupStep(val title: String, val optional: Boolean = false) {
     CHANNEL("Channel"),
     INSTAGRAM("Instagram login"),
     // Only Analyze (Task 13) needs it, so setup can finish without it.
-    OPENAI("OpenAI API key", optional = true),
+    OPENROUTER("OpenRouter API key", optional = true),
     PERMISSIONS("Permissions"),
 }
 
@@ -22,9 +22,9 @@ data class SetupUiState(
     val channelDone: Boolean = false,
     val instagramDone: Boolean = false,
     val instagramUsername: String? = null,
-    val openAiDone: Boolean = false,
-    /** "Skip for now" was tapped on the OpenAI step; kept in memory only. */
-    val openAiSkipped: Boolean = false,
+    val openRouterDone: Boolean = false,
+    /** "Skip for now" was tapped on the OpenRouter step; kept in memory only. */
+    val openRouterSkipped: Boolean = false,
     val permissionsDone: Boolean = false,
     val notificationsAllowed: Boolean = false,
     val batteryUnrestricted: Boolean = false,
@@ -42,13 +42,13 @@ data class SetupUiState(
         SetupStep.BOT -> botDone
         SetupStep.CHANNEL -> channelDone
         SetupStep.INSTAGRAM -> instagramDone
-        SetupStep.OPENAI -> openAiDone
+        SetupStep.OPENROUTER -> openRouterDone
         SetupStep.PERMISSIONS -> permissionsDone
     }
 
-    fun isSkipped(step: SetupStep): Boolean = step == SetupStep.OPENAI && openAiSkipped && !openAiDone
+    fun isSkipped(step: SetupStep): Boolean = step == SetupStep.OPENROUTER && openRouterSkipped && !openRouterDone
 
-    /** Every required step is done; an optional step (the OpenAI key) is not needed. */
+    /** Every required step is done; an optional step (the OpenRouter key) is not needed. */
     val allDone: Boolean get() = SetupStep.entries.filterNot { it.optional }.all(::isDone)
 
     /** The linked channel's backup check failed: setup offers "Check again", with no new admin event. */

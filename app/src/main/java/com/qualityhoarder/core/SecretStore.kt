@@ -9,7 +9,7 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.spec.GCMParameterSpec
 
-enum class SecretKey { BOT_TOKEN, OPENAI_KEY, INSTAGRAM_COOKIES }
+enum class SecretKey { BOT_TOKEN, OPENROUTER_KEY, INSTAGRAM_COOKIES }
 
 interface SecretStore {
     fun get(key: SecretKey): String?

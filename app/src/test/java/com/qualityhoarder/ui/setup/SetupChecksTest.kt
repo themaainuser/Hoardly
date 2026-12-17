@@ -21,16 +21,20 @@ class SetupChecksTest {
 
     @After fun tearDown() = server.shutdown()
 
-    private fun keyChecker() = OpenAiKeyChecker(OkHttpClient(), server.url("/"))
+    private fun keyChecker() = OpenRouterKeyChecker(OkHttpClient(), server.url("/"))
 
-    @Test fun validKeyListsModels() = runBlocking {
-        server.enqueue(MockResponse().setBody("""{"object":"list","data":[]}"""))
-        assertEquals(KeyCheck.VALID, keyChecker().check("sk-test"))
+    // F16: OpenRouter's key-check endpoint, GET /api/v1/key with the key as a Bearer token.
+    @Test fun validKeyIsCheckedWithTheOpenRouterKeyEndpoint() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"data":{"label":"sk-or-v1-abc...xyz","usage":0,"limit":null}}"""))
+        assertEquals(KeyCheck.VALID, keyChecker().check("sk-or-v1-test"))
         val req = server.takeRequest()
         assertEquals("GET", req.method)
-        assertEquals("/v1/models", req.path)
-        assertEquals("Bearer sk-test", req.getHeader("Authorization"))
+        assertEquals("/api/v1/key", req.path)
+        assertEquals("Bearer sk-or-v1-test", req.getHeader("Authorization"))
     }
+
+    @Test fun defaultBaseUrlIsOpenRouter() =
+        assertEquals("https://openrouter.ai/", OpenRouterKeyChecker.DEFAULT_BASE_URL.toString())
 
     @Test fun keyIsTrimmed() = runBlocking {
         server.enqueue(MockResponse().setBody("{}"))

@@ -307,19 +307,34 @@ class SavePipelineTest {
         assertEquals(SaveStatus.FAILED, rec().status)
     }
 
-    @Test fun ytDlpLoginErrorWhileLoggedInIsARateLimitThatRetriesUntilTheCap() = runTest {
+    // F8 + F9: a rate limit gets one retry (two attempts in all), then the blocked wording.
+    @Test fun ytDlpLoginErrorWhileLoggedInIsARateLimitThatRetriesOnceThenFails() = runTest {
         media.probeError = IOException(loginOrRateLimit)
-        repeat(4) {
-            assertEquals(PipelineResult.Retry("Instagram is limiting requests, will retry"), pipeline.run(id))
-            assertFalse(pipeline.lastSessionExpired)
-        }
+        assertEquals(PipelineResult.Retry("Instagram is limiting requests, will retry"), pipeline.run(id))
+        assertFalse(pipeline.lastSessionExpired)
         assertEquals(
-            PipelineResult.Failed("Instagram blocked the download, try again later", sessionExpired = false),
+            PipelineResult.Failed(
+                "Instagram blocked the download. Try again later, or log in again in QualityHoarder.",
+                sessionExpired = false,
+            ),
             pipeline.run(id),
         )
+        assertEquals(2, media.probes.size)
+        assertEquals(2, rec().attempts)
         assertFalse(pipeline.lastSessionExpired)
         assertEquals(SaveStatus.FAILED, rec().status)
-        assertEquals("Instagram blocked the download, try again later", rec().error)
+        assertEquals("Instagram blocked the download. Try again later, or log in again in QualityHoarder.", rec().error)
+    }
+
+    @Test fun rateLimitAfterOtherRetriesFailsOnceTwoAttemptsAreUsed() = runTest {
+        poster.failJsonOnce = IOException("net")                       // attempt 1: a network retry
+        assertEquals(PipelineResult.Retry("Network problem, will retry"), pipeline.run(id))
+        workDir(id).deleteRecursively()                               // attempt 2 must probe again
+        media.probeError = IOException(loginOrRateLimit)
+        assertEquals(
+            PipelineResult.Failed("Instagram blocked the download. Try again later, or log in again in QualityHoarder."),
+            pipeline.run(id),
+        )
     }
 
     @Test fun ytDlpInvalidCookiesWhileLoggedInFailsAsSessionExpired() = runTest {
@@ -460,11 +475,35 @@ class SavePipelineTest {
         assertFalse(pipeline.lastSessionExpired)
     }
 
-    @Test fun networkErrorsRetryUntilTheCapToo() = runTest {
+    // F10: at the cap a retry reason becomes "<reason>. Tap Retry to try again."
+    @Test fun networkErrorsRetryUntilTheCapThenSayTapRetry() = runTest {
         poster.failVideo = IOException("Telegram request failed (SocketTimeoutException)")
         repeat(4) { assertEquals(PipelineResult.Retry("Network problem, will retry"), pipeline.run(id)) }
-        assertEquals(PipelineResult.Failed("Download failed"), pipeline.run(id))
+        assertEquals(PipelineResult.Failed("Network problem. Tap Retry to try again."), pipeline.run(id))
+        assertEquals("Network problem. Tap Retry to try again.", rec().error)
+        assertEquals(SaveStatus.FAILED, rec().status)
         assertEquals(1, poster.calls.count { it.kind == "json" })
+    }
+
+    @Test fun telegram5xxAtTheCapSaysTapRetryToo() = runTest {
+        poster.failJson = TelegramException(502, "Bad Gateway", null)
+        repeat(4) { pipeline.run(id) }
+        assertEquals(PipelineResult.Failed("Network problem. Tap Retry to try again."), pipeline.run(id))
+    }
+
+    // F10: a manual retry starts the count over, so the save gets its full set of attempts again.
+    @Test fun manualRetryResetsTheAttemptsSoTheCapStartsOver() = runTest {
+        media.downloadError = IOException("ERROR: Unable to download webpage: HTTP Error 404")
+        repeat(5) { pipeline.run(id) }
+        assertEquals(SaveStatus.FAILED, rec().status)
+        assertTrue(ManualRetry.prepare(repo, id))
+        assertEquals(0, rec().attempts)
+        repeat(4) { assertEquals(PipelineResult.Retry("Download failed"), pipeline.run(id)) }
+        assertEquals(PipelineResult.Failed("Download failed"), pipeline.run(id))
+        media.downloadError = null
+        assertTrue(ManualRetry.prepare(repo, id))
+        assertEquals(PipelineResult.Done, pipeline.run(id))
+        assertEquals(1, rec().attempts)
     }
 
     @Test fun retryKeepsStepStatusWithCuratedError() = runTest {

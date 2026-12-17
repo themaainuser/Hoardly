@@ -210,8 +210,8 @@ class SavePipeline(
     private suspend fun fail(saveId: String, e: Exception): PipelineResult {
         val latest = repo.get(saveId) ?: return PipelineResult.Failed(MSG_NOT_FOUND)
         var result = classify(e, latest)
-        if (result is PipelineResult.Retry && latest.attempts >= MAX_ATTEMPTS) {
-            result = PipelineResult.Failed(if (result.reason == MSG_RATE_LIMITED) MSG_BLOCKED else MSG_DOWNLOAD)
+        if (result is PipelineResult.Retry && latest.attempts >= maxAttempts(result.reason)) {
+            result = PipelineResult.Failed(atCap(result.reason))
         }
         when (result) {
             is PipelineResult.Failed -> {
@@ -222,6 +222,21 @@ class SavePipeline(
             PipelineResult.Done -> Unit
         }
         return result
+    }
+
+    /**
+     * Attempts in all (counting this one) before a retry becomes a failure. A rate limit gets just
+     * one retry: Instagram has just pushed back on the owner's session, so pressing on is not
+     * human pace (spec §4).
+     */
+    private fun maxAttempts(reason: String): Int =
+        if (reason == MSG_RATE_LIMITED) MAX_RATE_LIMITED_ATTEMPTS else MAX_ATTEMPTS
+
+    /** The failure for a retry reason at its cap: "<reason>. Tap Retry to try again." */
+    private fun atCap(reason: String): String = when (reason) {
+        MSG_DOWNLOAD -> MSG_DOWNLOAD
+        MSG_RATE_LIMITED -> MSG_BLOCKED
+        else -> reason.replace(", will retry", ". Tap Retry to try again.")
     }
 
     private fun classify(e: Exception, rec: SaveRecord): PipelineResult = when (e) {
@@ -282,10 +297,12 @@ class SavePipeline(
 
     companion object {
         const val MAX_ATTEMPTS = 5
+        const val MAX_RATE_LIMITED_ATTEMPTS = 2
         const val MSG_NETWORK = "Network problem, will retry"
         const val MSG_LOGIN = "Instagram login needed"
         const val MSG_RATE_LIMITED = "Instagram is limiting requests, will retry"
-        const val MSG_BLOCKED = "Instagram blocked the download, try again later"
+        // The shipped yt-dlp can't tell an expired session from a block, hence the login hint.
+        const val MSG_BLOCKED = "Instagram blocked the download. Try again later, or log in again in QualityHoarder."
         const val MSG_DOWNLOAD = "Download failed"
         const val MSG_NOT_VIDEO = "Not a video, not saved"
         const val MSG_NOT_FOUND = "Save not found"

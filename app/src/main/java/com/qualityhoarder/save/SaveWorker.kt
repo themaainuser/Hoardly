@@ -3,6 +3,7 @@ package com.qualityhoarder.save
 import android.content.Context
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.util.Log
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
@@ -42,6 +43,34 @@ class SaveWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
     override suspend fun doWork(): Result {
         val saveId = saveId ?: return Result.failure()
+        return try {
+            save(saveId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // E.g. a full disk or a database error before the pipeline could store a curated error.
+            Log.w(TAG, "The save failed unexpectedly (${e.javaClass.simpleName})")
+            markUnfinished(saveId)
+            Result.success()
+        }
+    }
+
+    /** Marks the save failed and posts the failed notification, so it is never stuck as queued. */
+    private suspend fun markUnfinished(saveId: String) {
+        try {
+            val repo = RoomSaveRepository(AppDatabase.get(applicationContext))
+            val rec = repo.get(saveId)
+            if (rec?.status == SaveStatus.IN_CHANNEL) return             // it made it to the channel
+            rec?.let { repo.update(it.copy(status = SaveStatus.FAILED, error = MSG_UNFINISHED)) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Couldn't mark the save failed (${e.javaClass.simpleName})")
+        }
+        Notifications.failed(applicationContext, saveId, MSG_UNFINISHED)
+    }
+
+    private suspend fun save(saveId: String): Result {
         val ctx = applicationContext
         showStep(SaveStatus.DOWNLOADING)
 
@@ -130,6 +159,8 @@ class SaveWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     companion object {
         const val KEY_SAVE_ID = "saveId"
         const val MSG_NOT_SET_UP = "Telegram: bot or channel not set up"
+        const val MSG_UNFINISHED = "Couldn't finish saving. Tap Retry to try again."
+        private const val TAG = "SaveWorker"
 
         /** A save's private temp folder: the download, yt-dlp's info JSON and the posted JSON. */
         fun workDir(context: Context, saveId: String): File = File(context.cacheDir, "saves/$saveId")

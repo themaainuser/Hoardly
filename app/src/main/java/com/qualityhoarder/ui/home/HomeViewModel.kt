@@ -12,6 +12,7 @@ import com.qualityhoarder.data.RoomSaveRepository
 import com.qualityhoarder.data.SaveRecord
 import com.qualityhoarder.data.SaveStatus
 import com.qualityhoarder.notify.Notifications
+import com.qualityhoarder.save.ManualRetry
 import com.qualityhoarder.save.SaveScheduler
 import com.qualityhoarder.save.SaveWorker
 import java.io.File
@@ -44,8 +45,15 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun startListener() = ListenerControl.start(getApplication())
 
+    /** A manual retry: the attempts start over ([ManualRetry]), then the save is queued again. */
     fun retry(record: SaveRecord) {
-        if (record.status == SaveStatus.FAILED) SaveScheduler.enqueue(getApplication(), record.id)
+        if (record.status != SaveStatus.FAILED) return
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            withContext(NonCancellable + Dispatchers.IO) {
+                if (ManualRetry.prepare(repo, record.id)) SaveScheduler.enqueue(app, record.id)
+            }
+        }
     }
 
     /** Deletes a failed save's temp files, thumbnail and record. Finishes even if the screen closes. */

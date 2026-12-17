@@ -21,7 +21,8 @@ import kotlinx.coroutines.withContext
 
 /**
  * Setup step 3: Instagram's own login page in a WebView. Once a `sessionid` cookie exists, the
- * instagram.com cookies are stored encrypted and the activity finishes with RESULT_OK.
+ * instagram.com cookies are stored encrypted, the WebView's own (plaintext) cookies are wiped, and
+ * the activity finishes with RESULT_OK.
  */
 class InstagramLoginActivity : ComponentActivity() {
     private lateinit var webView: WebView
@@ -77,7 +78,11 @@ class InstagramLoginActivity : ComponentActivity() {
             withContext(NonCancellable + Dispatchers.IO) {
                 KeystoreSecretStore(appContext).put(SecretKey.INSTAGRAM_COOKIES, session.toJson())
             }
-            CookieManager.getInstance().flush()
+            // The encrypted copy is the only one kept: wipe the WebView's plaintext cookie store.
+            CookieManager.getInstance().apply {
+                removeAllCookies(null)
+                flush()
+            }
             setResult(RESULT_OK)
             finish()
         }

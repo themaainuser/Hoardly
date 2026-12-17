@@ -4,6 +4,9 @@ import com.qualityhoarder.data.BotMessageLink
 import com.qualityhoarder.data.LinkKind
 import com.qualityhoarder.data.SaveRecord
 import com.qualityhoarder.data.SaveStatus
+import com.qualityhoarder.media.MediaFormat
+import com.qualityhoarder.media.MediaInfo
+import com.qualityhoarder.save.CommentDoc
 
 /** A record with every field filled; override any field by name. */
 fun record(
@@ -57,3 +60,34 @@ fun link(
     createdAt: Long = 1_797_484_320_000L,
     answered: Boolean = false,
 ) = BotMessageLink(messageId, saveId, kind, openAiResponseId, createdAt, answered)
+
+private fun mbToBytes(mb: Int?): Long? = mb?.toLong()?.shl(20)
+
+/** Muxed MP4 format. `mb == null` means unknown size. */
+fun fmt(id: String, height: Int, mb: Int?) =
+    MediaFormat(id, "mp4", hasVideo = true, hasAudio = true, height = height, estBytes = mbToBytes(mb))
+
+/** Video-only MP4 format. */
+fun vOnly(id: String, height: Int, mb: Int?) =
+    MediaFormat(id, "mp4", hasVideo = true, hasAudio = false, height = height, estBytes = mbToBytes(mb))
+
+/** Audio-only M4A format. */
+fun aOnly(id: String, mb: Int?) =
+    MediaFormat(id, "m4a", hasVideo = false, hasAudio = true, height = null, estBytes = mbToBytes(mb))
+
+fun info(
+    description: String? = "full original caption",
+    uploader: String? = "someone",
+    timestampSec: Long? = 1_796_925_780L,
+    durationSec: Int? = 27,
+    likeCount: Long? = 12034L,
+    viewCount: Long? = null,
+    width: Int? = 1080,
+    height: Int? = 1920,
+    isVideo: Boolean = true,
+    formats: List<MediaFormat> = listOf(fmt("18", 720, 8)),
+    comments: List<CommentDoc> = emptyList(),
+) = MediaInfo(
+    description, uploader, timestampSec, durationSec, likeCount, viewCount, width, height,
+    isVideo, formats, comments,
+)

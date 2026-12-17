@@ -1,0 +1,25 @@
+{
+  "id": "C9xYz",
+  "title": "Video by someone",
+  "description": "the cleanest transition you'll see today 🔥 #edit",
+  "uploader": "someone",
+  "channel": "someone",
+  "uploader_id": "1234567890",
+  "timestamp": 1796925780,
+  "duration": 27.4,
+  "like_count": 12034,
+  "view_count": 98211,
+  "width": 1080,
+  "height": 1920,
+  "extractor": "Instagram",
+  "vcodec": "avc1.64002A",
+  "acodec": "mp4a.40.2",
+  "formats": [
+    {"format_id": "dash-audio-low", "ext": "m4a", "vcodec": "none", "acodec": "mp4a.40.5", "tbr": 48.2, "filesize_approx": 165000},
+    {"format_id": "dash-audio-high", "ext": "m4a", "vcodec": "none", "acodec": "mp4a.40.2", "tbr": 128.0, "filesize": 438000},
+    {"format_id": "dash-video-540", "ext": "mp4", "vcodec": "avc1.4D401F", "acodec": "none", "width": 540, "height": 960, "tbr": 640.5, "filesize_approx": 2190000},
+    {"format_id": "dash-video-720", "ext": "mp4", "vcodec": "avc1.64001F", "acodec": "none", "width": 720, "height": 1280, "tbr": 1250.0},
+    {"format_id": "dash-video-1080", "ext": "mp4", "vcodec": "avc1.640028", "acodec": "none", "width": 1080, "height": 1920, "tbr": 2900.3, "filesize": 9930000},
+    {"format_id": "progressive-720", "ext": "mp4", "vcodec": "avc1.64001F", "acodec": "mp4a.40.2", "width": 720, "height": 1280, "tbr": 1500.0, "filesize": 5140000}
+  ]
+}

@@ -13,7 +13,7 @@ class QualityHoarderApp : Application() {
             try {
                 YoutubeDL.getInstance().init(this)
                 FFmpeg.getInstance().init(this)
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 Log.e("QualityHoarderApp", "youtubedl/ffmpeg init failed", e)
             }
         }

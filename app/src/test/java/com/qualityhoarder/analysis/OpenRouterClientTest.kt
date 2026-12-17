@@ -71,7 +71,7 @@ class OpenRouterClientTest {
 
         val json = Json.parseToJsonElement(req.body.readUtf8()).jsonObject
         assertEquals("openai/gpt-6.3-astra", json["model"]!!.jsonPrimitive.content)
-        assertEquals(4000, json["max_tokens"]!!.jsonPrimitive.int)
+        assertEquals(16000, json["max_tokens"]!!.jsonPrimitive.int)
         val messages = json["messages"]!!.jsonArray
         assertEquals(2, messages.size)
         val system = messages[0].jsonObject
@@ -114,6 +114,47 @@ class OpenRouterClientTest {
     @Test fun contentGivenAsPartsIsJoined() = runBlocking {
         server.enqueue(ok(content = """[{"type":"text","text":"one "},{"type":"text","text":"two"}]"""))
         assertEquals("one two", client.refine("p").text)
+    }
+
+    @Test fun aFinishedAnswerIsNotTruncated() = runBlocking {
+        server.enqueue(
+            MockResponse().setBody("""{"choices":[{"finish_reason":"stop","message":{"content":"done"}}],"usage":{"cost":0.2}}"""),
+        )
+        assertEquals(ModelResult("done", 0.2, truncated = false), client.refine("p"))
+    }
+
+    @Test fun anAnswerCutOffAtTheTokenLimitIsKeptAndMarked() = runBlocking {
+        server.enqueue(
+            MockResponse().setBody("""{"choices":[{"finish_reason":"length","message":{"content":"half an ans"}}],"usage":{"cost":0.6}}"""),
+        )
+        assertEquals(ModelResult("half an ans", 0.6, truncated = true), client.refine("p"))
+    }
+
+    @Test fun anEmptyAnswerStillReportsWhatItCost() = runBlocking {
+        server.enqueue(
+            MockResponse().setBody("""{"choices":[{"finish_reason":"length","message":{"content":""}}],"usage":{"cost":0.31}}"""),
+        )
+        try {
+            client.refine("p")
+            fail("expected a ModelException")
+        } catch (e: ModelException) {
+            assertEquals(ModelErrorKind.EMPTY, e.kind)
+            assertEquals(0.31, e.costUsd!!, 1e-12)
+        }
+        server.enqueue(MockResponse().setBody("""{"choices":[{"message":{"content":null}}]}"""))
+        try {
+            client.refine("p")
+            fail("expected a ModelException")
+        } catch (e: ModelException) {
+            assertNull(e.costUsd)
+        }
+        server.enqueue(MockResponse().setResponseCode(402).setBody("""{"error":{"code":402},"usage":{"cost":1.0}}"""))
+        try {
+            client.refine("p")
+            fail("expected a ModelException")
+        } catch (e: ModelException) {
+            assertNull("an HTTP error is not billed", e.costUsd)
+        }
     }
 
     @Test fun statusCodesMapToKinds() = runBlocking {

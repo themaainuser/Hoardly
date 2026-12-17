@@ -1,7 +1,10 @@
 package com.qualityhoarder.analysis
 
-/** The model's answer and what it cost in US dollars (null when the provider didn't say). */
-data class ModelResult(val text: String, val costUsd: Double?)
+/**
+ * The model's answer and what it cost in US dollars (null when the provider didn't say).
+ * [truncated] means it stopped at the token limit, so the text is cut off.
+ */
+data class ModelResult(val text: String, val costUsd: Double?, val truncated: Boolean = false)
 
 enum class ModelErrorKind {
     /** 401: the key is wrong, revoked or missing. */
@@ -18,8 +21,11 @@ enum class ModelErrorKind {
     REFUSED,
 }
 
-/** A failed model call. The message never holds the key or the server's text. */
-class ModelException(val kind: ModelErrorKind) : Exception("The model call failed ($kind)")
+/**
+ * A failed model call. The message never holds the key or the server's text. [costUsd] is set when
+ * the call was still billed (an empty answer after the model ran), so the cost is not lost.
+ */
+class ModelException(val kind: ModelErrorKind, val costUsd: Double? = null) : Exception("The model call failed ($kind)")
 
 /** The analysing model. [analyze] sees the frames (JPEG) and the audio (WAV); [refine] is text only. */
 interface VisionModel {

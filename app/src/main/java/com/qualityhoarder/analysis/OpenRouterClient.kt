@@ -105,7 +105,8 @@ class OpenRouterClient(
 
     companion object {
         const val MODEL = "openai/gpt-6.3-astra"
-        const val MAX_TOKENS = 4000
+        /** Generous, because a reasoning model's hidden reasoning counts against it too (R13r-9). */
+        const val MAX_TOKENS = 16000
         val DEFAULT_BASE_URL: HttpUrl = "https://openrouter.ai/".toHttpUrl()
         private val JSON = "application/json".toMediaType()
         private val parser = Json { ignoreUnknownKeys = true }
@@ -133,9 +134,11 @@ class OpenRouterClient(
             val choice = (root?.get("choices") as? JsonArray)?.firstOrNull() as? JsonObject
             val message = choice?.get("message") as? JsonObject
             val content = contentText(message?.get("content"))
-            if (content.isNullOrBlank()) throw ModelException(ModelErrorKind.EMPTY)
+            // Read before an empty answer throws: the model may have run (and been billed) anyway.
             val cost = ((root?.get("usage") as? JsonObject)?.get("cost") as? JsonPrimitive)?.doubleOrNull
-            return ModelResult(content, cost)
+            if (content.isNullOrBlank()) throw ModelException(ModelErrorKind.EMPTY, cost)
+            val finish = (choice?.get("finish_reason") as? JsonPrimitive)?.contentOrNull
+            return ModelResult(content, cost, truncated = finish == "length")
         }
 
         private fun kindFor(status: Int): ModelErrorKind? = when {

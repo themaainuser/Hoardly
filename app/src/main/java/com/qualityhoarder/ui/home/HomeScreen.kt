@@ -1,24 +1,21 @@
 package com.qualityhoarder.ui.home
 
-import android.graphics.BitmapFactory
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -32,27 +29,15 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.qualityhoarder.data.SaveRecord
-import com.qualityhoarder.data.SaveStatus
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -78,24 +63,50 @@ fun HomeScreen(onOpenSettings: () -> Unit, vm: HomeViewModel = viewModel()) {
                 list == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
-                list.isEmpty() -> Text(
-                    "Nothing saved yet. Share a reel to QualityHoarder to save it.",
-                    modifier = Modifier.padding(16.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                else -> LazyColumn(Modifier.fillMaxSize()) {
-                    items(list, key = { it.id }) { record ->
-                        SaveRow(
-                            record = record,
-                            onClick = {
-                                if (record.status == SaveStatus.FAILED) {
+                list.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        "Share a reel to QualityHoarder to see it here.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                else -> {
+                    val sizes = remember(list) { autoSizes(list.map { it.id }) }
+                    LazyVerticalStaggeredGrid(
+                        columns = StaggeredGridCells.Fixed(2),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(8.dp),
+                        verticalItemSpacing = 8.dp,
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(
+                            count = list.size,
+                            key = { list[it].id },
+                            span = {
+                                if (isFullLine(sizes[it])) StaggeredGridItemSpan.FullLine
+                                else StaggeredGridItemSpan.SingleLane
+                            },
+                        ) { index ->
+                            val record = list[index]
+                            SaveTile(
+                                record = record,
+                                size = sizes[index],
+                                onTap = {
+                                    when (tapAction(record.status)) {
+                                        TapAction.RETRY -> {
+                                            vm.retry(record)
+                                            Toast.makeText(context, "Trying again", Toast.LENGTH_SHORT).show()
+                                        }
+                                        TapAction.OPEN -> openPost(context, record.url)
+                                    }
+                                },
+                                onOpen = { openPost(context, record.url) },
+                                onRetry = {
                                     vm.retry(record)
                                     Toast.makeText(context, "Trying again", Toast.LENGTH_SHORT).show()
-                                }
-                            },
-                            onLongClick = { if (record.status == SaveStatus.FAILED) toDiscard = record },
-                        )
-                        HorizontalDivider()
+                                },
+                                onDiscard = { toDiscard = record },
+                            )
+                        }
                     }
                 }
             }
@@ -118,6 +129,15 @@ fun HomeScreen(onOpenSettings: () -> Unit, vm: HomeViewModel = viewModel()) {
     }
 }
 
+/** Opens the original post; Android sends instagram.com and youtube.com links to their apps when installed. */
+private fun openPost(context: Context, url: String) {
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (e: ActivityNotFoundException) {
+        Toast.makeText(context, "No app can open this link", Toast.LENGTH_SHORT).show()
+    }
+}
+
 @Composable
 private fun ListenerRow(running: Boolean, onStart: () -> Unit) {
     Row(
@@ -135,74 +155,3 @@ private fun ListenerRow(running: Boolean, onStart: () -> Unit) {
         if (!running) Button(onClick = onStart) { Text("Start") }
     }
 }
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun SaveRow(record: SaveRecord, onClick: () -> Unit, onLongClick: () -> Unit) {
-    val failed = record.status == SaveStatus.FAILED
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .combinedClickable(
-                onClickLabel = if (failed) "Try again" else null,
-                onLongClickLabel = if (failed) "Discard" else null,
-                onLongClick = onLongClick,
-                onClick = onClick,
-            )
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Start,
-    ) {
-        Thumbnail(record.thumbnailPath)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                record.uploader?.let { "@$it" } ?: shortUrl(record.url),
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(formatDate(record.savedAt), style = MaterialTheme.typography.bodySmall)
-            Text(
-                statusLabel(record.status),
-                style = MaterialTheme.typography.bodySmall,
-                color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-            )
-            if (failed && record.error != null) {
-                Text(
-                    "${record.error} · Tap to try again",
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun Thumbnail(path: String?) {
-    val bitmap by produceState<ImageBitmap?>(initialValue = null, path) {
-        value = path?.let {
-            withContext(Dispatchers.IO) { runCatching { BitmapFactory.decodeFile(it)?.asImageBitmap() }.getOrNull() }
-        }
-    }
-    val shape = RoundedCornerShape(6.dp)
-    val modifier = Modifier.size(width = 48.dp, height = 64.dp).clip(shape)
-    val image = bitmap
-    if (image != null) {
-        Image(bitmap = image, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier)
-    } else {
-        Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant))
-    }
-}
-
-private val dateFormat = DateTimeFormatter.ofPattern("d MMM yyyy")
-
-private fun formatDate(epochMs: Long): String =
-    dateFormat.format(Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()))
-
-private fun shortUrl(url: String): String =
-    url.removePrefix("https://").removePrefix("http://").removePrefix("www.").let {
-        if (it.length > 40) it.take(39) + "…" else it
-    }

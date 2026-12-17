@@ -4,7 +4,7 @@ import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import java.io.File
 
-/** A frame at 1 s, scaled to 320 px wide, saved as JPEG at quality 80. Returns null on any failure. */
+/** A frame at 1 s, scaled to 720 px wide, saved as JPEG at quality 85. Returns null on any failure. */
 class AndroidThumbnailer : Thumbnailer {
     override fun make(video: File, out: File): File? {
         val retriever = MediaMetadataRetriever()
@@ -39,7 +39,7 @@ class AndroidThumbnailer : Thumbnailer {
 
     private companion object {
         const val FRAME_AT_US = 1_000_000L
-        const val WIDTH = 320
-        const val QUALITY = 80
+        const val WIDTH = 720
+        const val QUALITY = 85
     }
 }

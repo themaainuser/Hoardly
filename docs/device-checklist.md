@@ -49,17 +49,24 @@ Alternative without adb: copy `app\build\outputs\apk\release\app-release.apk` to
 ## Listener
 
 - [ ] Reboot the phone. Expected: the listener comes back and Home shows "Running".
-- [ ] Leave the phone overnight with the screen off. Expected: in the morning Home still shows "Running", and tapping 🔍 Analyze on a saved post makes the bot answer "Analysis isn't built yet" (until Task 13 replaces this).
+- [ ] Leave the phone overnight with the screen off. Expected: in the morning Home still shows "Running", and tapping 🔍 Analyze on a saved post makes the bot post its idea prompt (see the next section).
 
 ## After Task 13 (analysis)
 
-Run these only once Task 13 (GPT-6.3 Astra analysis) is built.
+Analysis runs GPT-6.3 Astra through OpenRouter, with the OpenRouter key stored in the app. The phone sends 12 still frames and the audio track (as a WAV file) with the caption, the comments, your note and your idea. The video is downloaded again for this and deleted from the phone as soon as the frames and audio are read.
 
-1. **Analyze twice.** Tap 🔍 Analyze twice. Expected: one prompt "💭 What's your idea for this one? Reply to this post with it." The second tap answers "Already waiting for your idea above." and posts no new prompt. A tap from someone other than the owner does nothing.
-2. **Reply with an idea.** Reply to the prompt with an idea. Expected: "⏳ Analyzing…", then the analysis.
-3. **Refine.** Reply to the analysis with a follow-up. Expected: a refined analysis.
-4. **Use my note / Just analyze.** Tap Analyze on a save that has a note. Expected: "Use my note" and "Just analyze" are offered and both work.
-5. **Restore, then Analyze.** Wipe the app data, set it up again, restore from the channel backup, then tap Analyze on an old reel. Expected: it works, or "I lost track of this one. Tap 🔍 Analyze again." appears and a second tap works.
-6. **Overnight, then Analyze.** After the phone has been idle overnight with the screen off, tap Analyze. Expected: it responds.
-7. **Cost.** Open Settings. Expected: the cost shown matches the number of analyses you ran ($8.00 per 1M input tokens, $0.40 cached, $40.00 output).
-8. **HTML safety.** Check that an analysis containing `<` or `&` still posts (if Telegram rejects it, the bot resends it as plain text).
+1. **No key set.** Do this only if you skipped the OpenRouter step in setup. Tap 🔍 Analyze under a saved reel. Expected: a small pop-up "Add your OpenRouter key in QualityHoarder first", and nothing is posted in the channel.
+2. **Set the key.** Settings, then Redo next to the OpenRouter step. Paste your key (it starts with `sk-or-`) and tap Check. Expected: the key is accepted. Your OpenRouter account needs credits.
+3. **A tap, then the idea prompt.** Tap 🔍 Analyze under a saved reel. Expected: the button stops spinning, and the bot replies to the video with "💭 What's your idea for this one? Reply to this post with it." The buttons are "Use my note" (only when the save has a note) and "Just analyze".
+4. **Tap twice.** Tap 🔍 Analyze again on the same reel within an hour. Expected: a pop-up "Already waiting for your idea above." and no second prompt. A tap from anyone other than you does nothing.
+5. **Reply with an idea.** Reply to the prompt with an idea, for example "do this with my cat". Expected: "⏳ Analyzing…" appears as a reply to your idea within a few seconds. Within about two minutes it is replaced by the analysis, which starts with 🔍 and has four sections: What happens, Why it works, What people react to, and Your version. Your version is built around your idea. A long analysis continues in more posts, each a reply to the one before.
+6. **Use my note / Just analyze.** On a reel saved with a note, tap 🔍 Analyze, then Use my note. Expected: Your version is built around the note. On another reel, tap Just analyze. Expected: Your version gives 3 short directions. Tapping either button a second time does nothing.
+7. **Refine.** Reply to an analysis post with an instruction, for example "make it 3 scenes, more casual". Expected: "⏳ Revising…", then a revised version that starts with ✏️. Replying to the revision refines it again.
+8. **No emojis or em dashes.** Read two or three analyses and revisions. Expected: the model's text has no emojis and no em dashes (—). The only emoji is the bot's marker at the very start (🔍 or ✏️). Quoted comments should have their emojis left out; note it if one slips through.
+9. **A wrong key.** On openrouter.ai, disable or delete the key the app uses, then ask for an analysis. Expected: "⚠️ Analysis failed: OpenRouter rejected the key. Reply here with your idea to try again." Then create a new key, add it with Settings, Redo, and reply to the failure post with your idea. Expected: the analysis runs. With an empty balance the failure reads "Out of OpenRouter credits" instead.
+10. **Offline.** Reply to a prompt with an idea, then turn on airplane mode at once. Turn it off after a minute. Expected: the analysis still arrives. If it can't get through after three tries, the post reads "⚠️ Analysis failed: Network problem. Reply here with your idea to try again.", and a reply to it tries again.
+11. **Cost.** Note the "Analysis cost so far" in Settings, run one analysis, and look again. Expected: it went up by the cost OpenRouter shows for that request on its Activity page.
+12. **Big or lost video.** Analyze a reel whose upload was over 20 MB. Expected: it works (the phone downloads it again with yt-dlp). If the video can't be had at all, the analysis still posts and says in its first line that the video couldn't be read.
+13. **Restore, then Analyze.** Wipe the app data, set it up again, restore from the channel backup, then tap 🔍 Analyze on an old reel. Expected: the idea prompt appears. If it says "I lost track of this one. Tap 🔍 Analyze again.", a second tap works.
+14. **Overnight, then Analyze.** After the phone has been idle overnight with the screen off, tap 🔍 Analyze. Expected: the prompt appears.
+15. **HTML safety.** Ask for a revision that includes `<` and `&`, for example "add a line comparing views < likes & comments". Expected: it posts. If Telegram rejects the formatting, the bot sends it again as plain text.

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -30,7 +31,13 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
 import com.qualityhoarder.core.AppSettings
+import com.qualityhoarder.media.YtDlpUpdateWorker
+import com.qualityhoarder.media.lastUpdatedText
+import com.qualityhoarder.media.updateProgressText
+import kotlinx.coroutines.flow.map
 import com.qualityhoarder.ui.setup.SetupStep
 import com.qualityhoarder.ui.setup.SetupUiState
 import com.qualityhoarder.ui.setup.stepSummary
@@ -54,6 +61,16 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     val totalCostMicros: StateFlow<Long> =
         settings.totalCostMicros.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
 
+    /** null until read. */
+    val ytDlpUpdatedAt: StateFlow<Long?> =
+        settings.ytDlpUpdatedAt.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val updateText: StateFlow<String?> =
+        WorkManager.getInstance(app).getWorkInfosForUniqueWorkFlow(YtDlpUpdateWorker.NOW_NAME)
+            .map { infos -> updateProgressText(infos.map(WorkInfo::state)) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun updateDownloader() = YtDlpUpdateWorker.updateNow(getApplication())
+
     fun setCommentLimit(value: Int) {
         viewModelScope.launch { settings.setCommentLimit(clampCommentLimit(value)) }
     }
@@ -71,6 +88,8 @@ fun SettingsScreen(
     BackHandler(onBack = onBack)
     val limit by vm.commentLimit.collectAsStateWithLifecycle()
     val costMicros by vm.totalCostMicros.collectAsStateWithLifecycle()
+    val updatedAt by vm.ytDlpUpdatedAt.collectAsStateWithLifecycle()
+    val updateText by vm.updateText.collectAsStateWithLifecycle()
 
     Scaffold(
         topBar = {
@@ -99,6 +118,11 @@ fun SettingsScreen(
             HorizontalDivider()
             Text("Analysis cost so far", style = MaterialTheme.typography.titleMedium)
             Text("$%.2f".format(costMicros / 1e6), style = MaterialTheme.typography.headlineSmall)
+            HorizontalDivider()
+            Text("Downloader", style = MaterialTheme.typography.titleMedium)
+            Text(lastUpdatedText(updatedAt), style = MaterialTheme.typography.bodySmall)
+            updateText?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            Button(onClick = vm::updateDownloader, enabled = updateText != "Updating…") { Text("Update downloader") }
         }
     }
 }

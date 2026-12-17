@@ -9,7 +9,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 
-/** Carries out a routed action. The bot controller (Task 13) implements it. */
+/** Carries out a routed action. [BotController] implements it. */
 interface ActionHandler {
     /**
      * Called inline on the polling loop, one update at a time, and must return quickly: the next
@@ -18,36 +18,6 @@ interface ActionHandler {
      * timeout, is logged and the update is skipped.
      */
     suspend fun handle(action: BotAction)
-}
-
-/**
- * Used until the bot controller (Task 13) is wired in. An Analyze tap or idea choice is answered
- * "Analysis isn't built yet", so the button stops spinning; every other action is dropped. A
- * failure is swallowed and only its class name is logged ([log]).
- */
-class InterimActionHandler(
-    private val api: TelegramApi,
-    /** Never given secrets. */
-    private val log: (String) -> Unit,
-) : ActionHandler {
-    override suspend fun handle(action: BotAction) {
-        val callbackId = when (action) {
-            is BotAction.AnalyzeTapped -> action.callbackId
-            is BotAction.IdeaChosen -> action.callbackId
-            else -> return
-        }
-        try {
-            api.answerCallbackQuery(callbackId, MSG_NOT_BUILT)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            log("Couldn't answer the tap (${e.javaClass.simpleName})")
-        }
-    }
-
-    companion object {
-        const val MSG_NOT_BUILT = "Analysis isn't built yet"
-    }
 }
 
 /** What the listener does with one update. */

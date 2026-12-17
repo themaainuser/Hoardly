@@ -131,7 +131,7 @@ class BackupManager(
      * Replaces every save and link with the pinned backup; the number of saves, or null when there
      * is none. It deletes anything newer on this phone, so it is only for setup's restores (AUTO on
      * an empty phone, or after the owner confirms). Everything else, including the bot controller
-     * (Task 13) meeting a tapped save it doesn't know, must use [mergeRestore].
+     * meeting a tapped save it doesn't know, must use [mergeRestore].
      */
     suspend fun restore(): Int? {
         val pinned = transport.pinnedDocument() ?: return null

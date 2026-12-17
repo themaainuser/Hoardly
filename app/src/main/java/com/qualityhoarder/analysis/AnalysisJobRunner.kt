@@ -62,12 +62,15 @@ class AnalysisJobRunner(
     }
 
     /** Replaces the placeholder with the failure text and makes it a prompt again. Never throws. */
-    suspend fun fail(job: AnalysisJob, reason: String) {
+    suspend fun fail(job: AnalysisJob, reason: String) = fail(job.saveId, job.placeholderMessageId, reason)
+
+    /** As [fail] for a job known only by its save and placeholder (its stored payload was lost). */
+    suspend fun fail(saveId: String?, placeholderMessageId: Long, reason: String) {
         guard("re-link the placeholder") {
-            repo.putLink(BotMessageLink(job.placeholderMessageId, job.saveId, LinkKind.PROMPT, null, clock(), answered = false))
+            repo.putLink(BotMessageLink(placeholderMessageId, saveId, LinkKind.PROMPT, null, clock(), answered = false))
         }
         guard("post the failure") {
-            telegram.editMessageText(channelId, job.placeholderMessageId, failureText(reason), html = false)
+            telegram.editMessageText(channelId, placeholderMessageId, failureText(reason), html = false)
         }
     }
 

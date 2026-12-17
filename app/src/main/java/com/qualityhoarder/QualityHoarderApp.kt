@@ -76,7 +76,6 @@ class QualityHoarderApp : Application() {
             )
             .build()
         work.enqueueUniquePeriodicWork(YtDlpUpdateWorker.NAME, ExistingPeriodicWorkPolicy.KEEP, ytDlp)
-        // Task 13: enqueue "openai-janitor" (daily, KEEP) once OpenAiFileJanitorWorker exists.
         ListenerControl.scheduleWatchdog(this)
     }
 }

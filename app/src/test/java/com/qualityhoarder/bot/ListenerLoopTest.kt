@@ -14,7 +14,12 @@ import com.qualityhoarder.telegram.TgUser
 import com.qualityhoarder.testing.link
 import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -225,18 +230,59 @@ class ListenerLoopTest {
         assertTrue(api.polls.isEmpty())
     }
 
-    @Test fun cancellationFromTheHandlerIsRethrown() = runTest {
-        val cancelling = object : ActionHandler {
-            override suspend fun handle(action: BotAction) = throw CancellationException("stop")
+    private fun handlerThrowing(block: suspend () -> Unit) = object : ActionHandler {
+        override suspend fun handle(action: BotAction) {
+            events += "handle:${action::class.simpleName}"
+            block()
         }
-        api.enqueue(listOf(callback(10L, "an:s1")))
-        api.enqueue(emptyList())
+    }
+
+    private fun loopWith(h: ActionHandler) =
+        ListenerLoop(api, store, { null }, h, sleep = { sleeps += it }, onUpdateError = { events += "error:${it::class.simpleName}" })
+
+    @Test fun aStrayCancellationFromTheHandlerDoesNotEndTheLoop() = runTest {
+        api.enqueue(listOf(callback(10L, "an:s1"), callback(11L, "an:s2")))
         try {
-            ListenerLoop(api, store, { null }, cancelling, sleep = { sleeps += it }).run()
-            fail("expected cancellation")
+            loopWith(handlerThrowing { throw CancellationException("not ours") }).run()
+            fail("expected the script to end the loop")
         } catch (e: CancellationException) {
-            assertEquals("stop", e.message)
+            assertEquals("script finished", e.message)
         }
+        assertEquals(
+            listOf(
+                "handle:AnalyzeTapped", "error:CancellationException", "offset:11",
+                "handle:AnalyzeTapped", "error:CancellationException", "offset:12",
+            ),
+            events,
+        )
+        assertEquals(listOf(10L, 12L), api.polls.map { it.offset })
+    }
+
+    @Test fun aHandlerTimeoutDoesNotEndTheLoop() = runTest {
+        api.enqueue(listOf(callback(10L, "an:s1")))
+        try {
+            loopWith(handlerThrowing { withTimeout(1) { delay(10_000) } }).run()
+            fail("expected the script to end the loop")
+        } catch (e: CancellationException) {
+            assertEquals("script finished", e.message)
+        }
+        assertEquals(listOf("handle:AnalyzeTapped", "error:TimeoutCancellationException", "offset:11"), events)
+    }
+
+    @Test fun cancellingTheLoopStillStopsItInsideAHandler() = runTest {
+        api.enqueue(listOf(callback(10L, "an:s1")))
+        val inHandler = CompletableDeferred<Unit>()
+        val job = launch {
+            loopWith(handlerThrowing {
+                inHandler.complete(Unit)
+                awaitCancellation()
+            }).run()
+        }
+        inHandler.await()
+        job.cancel()
+        job.join()
+        assertTrue(job.isCancelled)
+        assertEquals(listOf("handle:AnalyzeTapped"), events)
         assertEquals(1, api.polls.size)
     }
 }

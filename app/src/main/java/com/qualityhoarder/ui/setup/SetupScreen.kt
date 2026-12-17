@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -75,6 +76,9 @@ fun SetupScreen(vm: SetupViewModel, redoStep: SetupStep?, onDone: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             state.notice?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary) }
+            if (redoStep == null || redoStep == SetupStep.CHANNEL) {
+                state.restoreOffer?.let { count -> RestoreOffer(count, onConfirm = vm::confirmRestore) }
+            }
             for (step in SetupStep.entries) {
                 if (redoStep != null && step != redoStep) continue
                 StepCard(step, state, expanded = step == active) {
@@ -102,6 +106,28 @@ fun stepSummary(step: SetupStep, state: SetupUiState): String = when (step) {
     }
     SetupStep.OPENAI -> if (state.openAiDone) "Key saved" else "No key yet"
     SetupStep.PERMISSIONS -> if (state.permissionsDone) "Done" else "Not done yet"
+}
+
+/** The channel has a backup but the phone has saves: restoring replaces them, so it's confirmed first. */
+@Composable
+private fun RestoreOffer(localCount: Int, onConfirm: () -> Unit) {
+    var confirming by remember { mutableStateOf(false) }
+    Text("Your channel has a QualityHoarder backup.", style = MaterialTheme.typography.bodyMedium)
+    OutlinedButton(onClick = { confirming = true }) { Text("Restore from channel backup") }
+    if (confirming) {
+        AlertDialog(
+            onDismissRequest = { confirming = false },
+            title = { Text("Restore from channel backup?") },
+            text = { Text("This replaces the $localCount saves on this phone with the channel's backup.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirming = false
+                    onConfirm()
+                }) { Text("Restore") }
+            },
+            dismissButton = { TextButton(onClick = { confirming = false }) { Text("Cancel") } },
+        )
+    }
 }
 
 @Composable

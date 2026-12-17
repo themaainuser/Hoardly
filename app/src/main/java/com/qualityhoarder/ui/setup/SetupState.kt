@@ -32,6 +32,8 @@ data class SetupUiState(
     val channelPhase: ChannelPhase = ChannelPhase.IDLE,
     /** E.g. "Restored 12 saves from your channel". */
     val notice: String? = null,
+    /** The channel has a backup but the phone has this many saves: restoring is offered, not done. */
+    val restoreOffer: Int? = null,
 ) {
     fun isDone(step: SetupStep): Boolean = when (step) {
         SetupStep.BOT -> botDone
@@ -60,4 +62,16 @@ class AppSettingsChannelLinkStore(private val settings: AppSettings) : ChannelLi
         settings.setOwnerUserId(ownerUserId)
         settings.setChannelId(chatId)
     }
+}
+
+enum class RestoreDecision { AUTO, OFFER, NONE }
+
+/**
+ * Pure: what to do with the linked channel's pinned backup. An empty phone (first run, new phone)
+ * restores at once; a phone with saves is only offered it, because a restore replaces them all.
+ */
+fun restoreDecision(localCount: Int, hasBackup: Boolean): RestoreDecision = when {
+    !hasBackup -> RestoreDecision.NONE
+    localCount == 0 -> RestoreDecision.AUTO
+    else -> RestoreDecision.OFFER
 }

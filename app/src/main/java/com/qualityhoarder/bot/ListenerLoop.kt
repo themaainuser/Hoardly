@@ -5,10 +5,18 @@ import com.qualityhoarder.telegram.TelegramApi
 import com.qualityhoarder.telegram.TelegramException
 import com.qualityhoarder.telegram.TgUpdate
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 
 /** Carries out a routed action. The bot controller (Task 13) implements it. */
 interface ActionHandler {
+    /**
+     * Called inline on the polling loop, one update at a time, and must return quickly: the next
+     * update waits for it. Long work (an analysis, an upload) must be launched in the handler's own
+     * scope, not awaited here. A failure, including a stray CancellationException such as a
+     * timeout, is logged and the update is skipped.
+     */
     suspend fun handle(action: BotAction)
 }
 
@@ -131,7 +139,10 @@ class ListenerLoop(
                 ListenerStep.Skip -> Unit
             }
         } catch (e: CancellationException) {
-            throw e
+            // Rethrows only when the loop itself is being cancelled; a handler's own timeout or
+            // stray cancellation is just a failed update.
+            currentCoroutineContext().ensureActive()
+            onUpdateError(e)
         } catch (e: Exception) {
             onUpdateError(e)
         }

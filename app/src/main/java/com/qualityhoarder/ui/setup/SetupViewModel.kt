@@ -8,9 +8,6 @@ import android.os.PowerManager
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.qualityhoarder.backup.AppSettingsBackupState
-import com.qualityhoarder.backup.BackupManager
-import com.qualityhoarder.backup.TelegramBackupTransport
 import com.qualityhoarder.bot.ListenerControl
 import com.qualityhoarder.core.AppSettings
 import com.qualityhoarder.core.InstagramSession
@@ -19,9 +16,7 @@ import com.qualityhoarder.core.SecretKey
 import com.qualityhoarder.data.AppDatabase
 import com.qualityhoarder.data.RoomSaveRepository
 import com.qualityhoarder.telegram.HttpTelegramApi
-import com.qualityhoarder.telegram.TelegramApi
 import com.qualityhoarder.telegram.TelegramException
-import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +34,7 @@ import okhttp3.OkHttpClient
 class SetupViewModel(private val app: Application) : AndroidViewModel(app) {
     private val settings = AppSettings(app)
     private val secrets = KeystoreSecretStore(app)
+    private val restore = ChannelRestore(app, settings, RoomSaveRepository(AppDatabase.get(app)))
 
     // No logging interceptor anywhere: Telegram URLs carry the bot token, OpenAI requests the key.
     private val http = OkHttpClient.Builder()
@@ -69,6 +65,12 @@ class SetupViewModel(private val app: Application) : AndroidViewModel(app) {
     fun onActiveStep(step: SetupStep?) {
         if (step == activeStep) return
         activeStep = step
+        when (step) {
+            // A fresh channel step starts clean; leaving setup drops an offer that wasn't taken.
+            SetupStep.CHANNEL -> _state.update { it.copy(notice = null, restoreOffer = null) }
+            null -> _state.update { it.copy(restoreOffer = null) }
+            else -> Unit
+        }
         if (step != SetupStep.CHANNEL) stopPolling()
         if (step == SetupStep.BOT || step == SetupStep.CHANNEL) holdListener() else releaseListener()
         if (step == SetupStep.CHANNEL) startPolling()
@@ -76,6 +78,23 @@ class SetupViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun retryChannel() {
         if (activeStep == SetupStep.CHANNEL) startPolling()
+    }
+
+    /** The owner confirmed replacing this phone's saves with the channel's backup. */
+    fun confirmRestore() {
+        if (_state.value.restoreOffer == null || _state.value.channelPhase == ChannelPhase.RESTORING) return
+        _state.update { it.copy(restoreOffer = null, channelPhase = ChannelPhase.RESTORING) }
+        viewModelScope.launch {
+            val token = withContext(Dispatchers.IO) { secrets.get(SecretKey.BOT_TOKEN) }
+            val chatId = settings.channelId.first()
+            val notice = if (token.isNullOrBlank() || chatId == null) {
+                ChannelRestore.MSG_FAILED
+            } else {
+                restore.restoreConfirmed(HttpTelegramApi(token, http), chatId)
+            }
+            _state.update { it.copy(channelPhase = ChannelPhase.IDLE, notice = notice) }
+            load()
+        }
     }
 
     fun submitToken(raw: String) {
@@ -219,9 +238,13 @@ class SetupViewModel(private val app: Application) : AndroidViewModel(app) {
             when (val outcome = poller.run()) {
                 LinkOutcome.Conflict -> _state.update { it.copy(channelPhase = ChannelPhase.CONFLICT) }
                 is LinkOutcome.Linked -> {
-                    _state.update { it.copy(channelPhase = ChannelPhase.RESTORING, notice = null) }
-                    val notice = restoreFrom(api, outcome.chatId)
-                    _state.update { it.copy(channelPhase = ChannelPhase.IDLE, notice = notice) }
+                    _state.update {
+                        it.copy(channelPhase = ChannelPhase.RESTORING, notice = null, restoreOffer = null)
+                    }
+                    val after = restore.afterLink(api, outcome.chatId)
+                    _state.update {
+                        it.copy(channelPhase = ChannelPhase.IDLE, notice = after.notice, restoreOffer = after.offer)
+                    }
                     load()
                 }
             }
@@ -236,23 +259,6 @@ class SetupViewModel(private val app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(channelPhase = ChannelPhase.IDLE) }
     }
 
-    /** Restores from the channel's pinned backup, if it has one (spec §7.9). */
-    private suspend fun restoreFrom(api: TelegramApi, chatId: Long): String? = withContext(Dispatchers.IO) {
-        val manager = BackupManager(
-            repo = RoomSaveRepository(AppDatabase.get(app)),
-            transport = TelegramBackupTransport(api, chatId),
-            settings = AppSettingsBackupState(settings),
-            tmpDir = File(app.cacheDir, "backup"),
-            clock = System::currentTimeMillis,
-        )
-        try {
-            manager.restore()?.let { "Restored $it saves from your channel" }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            "Couldn't check your channel for a backup"
-        }
-    }
 
     private fun holdListener() {
         if (holdingListener) return

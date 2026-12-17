@@ -24,7 +24,7 @@ import com.qualityhoarder.ui.setup.SetupScreen
 import com.qualityhoarder.ui.setup.SetupStep
 import com.qualityhoarder.ui.setup.SetupViewModel
 
-/** Setup until all five steps are done, then Home; Settings is reached from Home's top bar. */
+/** Setup until the required steps are done (the OpenAI key is optional), then Home; Settings is reached from Home's top bar. */
 class MainActivity : ComponentActivity() {
     private val setupVm: SetupViewModel by viewModels()
 

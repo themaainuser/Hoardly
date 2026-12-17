@@ -86,7 +86,7 @@ fun SetupScreen(vm: SetupViewModel, redoStep: SetupStep?, onDone: () -> Unit) {
                         SetupStep.BOT -> BotStep(state, vm)
                         SetupStep.CHANNEL -> ChannelStep(state, vm)
                         SetupStep.INSTAGRAM -> InstagramStep(state, vm)
-                        SetupStep.OPENAI -> OpenAiStep(state, vm)
+                        SetupStep.OPENAI -> OpenAiStep(state, vm, canSkip = redoStep == null)
                         SetupStep.PERMISSIONS -> PermissionsStep(state, vm)
                     }
                 }
@@ -104,7 +104,7 @@ fun stepSummary(step: SetupStep, state: SetupUiState): String = when (step) {
         state.instagramUsername != null -> "Logged in as @${state.instagramUsername}"
         else -> "Logged in"
     }
-    SetupStep.OPENAI -> if (state.openAiDone) "Key saved" else "No key yet"
+    SetupStep.OPENAI -> if (state.openAiDone) "Key saved" else "Not set (needed for Analyze)"
     SetupStep.PERMISSIONS -> if (state.permissionsDone) "Done" else "Not done yet"
 }
 
@@ -139,7 +139,7 @@ private fun StepCard(step: SetupStep, state: SetupUiState, expanded: Boolean, co
                 Text("${step.ordinal + 1}. ${step.title}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 if (done) Text("✓", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
             }
-            if (done) Text(stepSummary(step, state), style = MaterialTheme.typography.bodyMedium)
+            if (done || state.isSkipped(step)) Text(stepSummary(step, state), style = MaterialTheme.typography.bodyMedium)
             if (expanded) content()
         }
     }
@@ -203,13 +203,16 @@ private fun InstagramStep(state: SetupUiState, vm: SetupViewModel) {
 }
 
 @Composable
-private fun OpenAiStep(state: SetupUiState, vm: SetupViewModel) {
+private fun OpenAiStep(state: SetupUiState, vm: SetupViewModel, canSkip: Boolean) {
     var key by remember { mutableStateOf("") }
-    Text("Paste your OpenAI API key. It's checked with a free call that lists models.")
+    Text("Paste your OpenAI API key. It's checked with a free call that lists models. Only Analyze needs it, so you can add it later in Settings.")
     SecretField(key, { key = it }, "OpenAI API key")
     state.keyError?.let { ErrorText(it) }
-    Button(onClick = { vm.submitOpenAiKey(key) }, enabled = !state.checking && key.isNotBlank()) {
-        Text(if (state.checking) "Checking…" else "Check key")
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = { vm.submitOpenAiKey(key) }, enabled = !state.checking && key.isNotBlank()) {
+            Text(if (state.checking) "Checking…" else "Check key")
+        }
+        if (canSkip) OutlinedButton(onClick = vm::skipOpenAi, enabled = !state.checking) { Text("Skip for now") }
     }
 }
 

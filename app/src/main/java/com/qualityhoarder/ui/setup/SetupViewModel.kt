@@ -152,6 +152,11 @@ class SetupViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** The OpenAI key is optional (only Analyze needs it): the walk-through moves on to Permissions. */
+    fun skipOpenAi() {
+        _state.update { it.copy(openAiSkipped = true, keyError = null) }
+    }
+
     /** The last step: once it's recorded, [load] starts the listener. */
     fun completePermissions() {
         viewModelScope.launch {

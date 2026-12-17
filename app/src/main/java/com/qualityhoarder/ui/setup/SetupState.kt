@@ -3,11 +3,12 @@ package com.qualityhoarder.ui.setup
 import com.qualityhoarder.core.AppSettings
 import kotlinx.coroutines.flow.first
 
-enum class SetupStep(val title: String) {
+enum class SetupStep(val title: String, val optional: Boolean = false) {
     BOT("Telegram bot"),
     CHANNEL("Channel"),
     INSTAGRAM("Instagram login"),
-    OPENAI("OpenAI API key"),
+    // Only Analyze (Task 13) needs it, so setup can finish without it.
+    OPENAI("OpenAI API key", optional = true),
     PERMISSIONS("Permissions"),
 }
 
@@ -22,6 +23,8 @@ data class SetupUiState(
     val instagramDone: Boolean = false,
     val instagramUsername: String? = null,
     val openAiDone: Boolean = false,
+    /** "Skip for now" was tapped on the OpenAI step; kept in memory only. */
+    val openAiSkipped: Boolean = false,
     val permissionsDone: Boolean = false,
     val notificationsAllowed: Boolean = false,
     val batteryUnrestricted: Boolean = false,
@@ -43,8 +46,13 @@ data class SetupUiState(
         SetupStep.PERMISSIONS -> permissionsDone
     }
 
-    val allDone: Boolean get() = SetupStep.entries.all(::isDone)
-    val firstIncomplete: SetupStep? get() = SetupStep.entries.firstOrNull { !isDone(it) }
+    fun isSkipped(step: SetupStep): Boolean = step == SetupStep.OPENAI && openAiSkipped && !openAiDone
+
+    /** Every required step is done; an optional step (the OpenAI key) is not needed. */
+    val allDone: Boolean get() = SetupStep.entries.filterNot { it.optional }.all(::isDone)
+
+    /** The step the walk-through shows: the first one neither done nor skipped. */
+    val firstIncomplete: SetupStep? get() = SetupStep.entries.firstOrNull { !isDone(it) && !isSkipped(it) }
 }
 
 /** Stores the linked channel; a different channel's backup pointer is cleared. */

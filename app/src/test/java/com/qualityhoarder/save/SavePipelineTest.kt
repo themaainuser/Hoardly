@@ -36,6 +36,8 @@ class SavePipelineTest {
     private val workDir: (String) -> File = { File(tmp.root, "cache/saves/$it") }
     private val thumbDir: File get() = File(tmp.root, "files/thumbs")
     private val cookies: File get() = File(tmp.root, "nobackup/cookies.txt")
+    /** False means no Instagram session, so `cookiesFile()` returns null. */
+    private var loggedIn = true
     private var saved = 0
     private lateinit var id: String
     private lateinit var pipeline: SavePipeline
@@ -49,7 +51,7 @@ class SavePipelineTest {
 
     private fun newPipeline(r: SaveRepository = repo, limit: Int = 50) = SavePipeline(
         repo = r, media = media, comments = comments, poster = poster, thumbs = thumbs,
-        workDir = workDir, thumbDir = thumbDir, cookiesFile = { cookies }, commentLimit = limit,
+        workDir = workDir, thumbDir = thumbDir, cookiesFile = { if (loggedIn) cookies else null }, commentLimit = limit,
         clock = { now }, onSaved = { saved++ },
     )
 
@@ -291,17 +293,91 @@ class SavePipelineTest {
         assertEquals(PipelineResult.Done, pipeline.run(id))
     }
 
-    @Test fun ytDlpLoginErrorFailsAsSessionExpired() = runTest {
-        media.probeError = IOException("ERROR: [Instagram] C9xYz: Requested content is not available, rate-limit reached or login required")
+    private val loginOrRateLimit =
+        "ERROR: [Instagram] C9xYz: Requested content is not available, rate-limit reached or login required"
+
+    @Test fun ytDlpLoginErrorWithoutSessionFailsAsSessionExpired() = runTest {
+        loggedIn = false
+        media.probeError = IOException(loginOrRateLimit)
         assertEquals(PipelineResult.Failed("Instagram login needed", sessionExpired = true), pipeline.run(id))
+        assertNull(media.probes.single().cookiesFile)
         assertTrue(pipeline.lastSessionExpired)
         assertEquals("Instagram login needed", rec().error)
         assertEquals(SaveStatus.FAILED, rec().status)
     }
 
-    @Test fun ytDlpRestrictedErrorFailsAsSessionExpired() = runTest {
+    @Test fun ytDlpLoginErrorWhileLoggedInIsARateLimitThatRetriesUntilTheCap() = runTest {
+        media.probeError = IOException(loginOrRateLimit)
+        repeat(4) {
+            assertEquals(PipelineResult.Retry("Instagram is limiting requests, will retry"), pipeline.run(id))
+            assertFalse(pipeline.lastSessionExpired)
+        }
+        assertEquals(
+            PipelineResult.Failed("Instagram blocked the download, try again later", sessionExpired = false),
+            pipeline.run(id),
+        )
+        assertFalse(pipeline.lastSessionExpired)
+        assertEquals(SaveStatus.FAILED, rec().status)
+        assertEquals("Instagram blocked the download, try again later", rec().error)
+    }
+
+    @Test fun ytDlpInvalidCookiesWhileLoggedInFailsAsSessionExpired() = runTest {
+        media.probeError = IOException(
+            "WARNING: [Instagram] The provided Instagram account cookies are no longer valid\n$loginOrRateLimit",
+        )
+        assertEquals(PipelineResult.Failed("Instagram login needed", sessionExpired = true), pipeline.run(id))
+        assertTrue(pipeline.lastSessionExpired)
+    }
+
+    @Test fun ytDlpRestrictedErrorWithoutSessionFailsAsSessionExpired() = runTest {
+        loggedIn = false
         media.downloadError = IOException("ERROR: [Instagram] C9xYz: Restricted Video: You must be 18 years old")
         assertEquals(PipelineResult.Failed("Instagram login needed", sessionExpired = true), pipeline.run(id))
+    }
+
+    @Test fun ytDlpLoginTextOnOtherSitesIsAPlainDownloadRetry() = runTest {
+        val yt = newYoutubeSave()
+        media.probeError = IOException("ERROR: login required")
+        assertEquals(PipelineResult.Retry("Download failed"), pipeline.run(yt))
+        assertFalse(pipeline.lastSessionExpired)
+    }
+
+    // ---- comments: a network drop is retried, not stored ----
+
+    private val networkDrop = CommentsResult(emptyList(), CommentsStatus.UNAVAILABLE, "network error", false, transient = true)
+
+    @Test fun transientCommentsFailureRetriesWithoutStoringStatus() = runTest {
+        comments.result = networkDrop
+        assertEquals(PipelineResult.Retry("Network problem, will retry"), pipeline.run(id))
+        assertNull(rec().commentsStatus)
+        assertNull(rec().commentsJson)
+        assertTrue(poster.calls.isEmpty())                            // the JSON waits for the comments
+        assertEquals(SaveStatus.COLLECTING, rec().status)
+        comments.result = FakeCommentsSource().result                  // the network is back
+        assertEquals(PipelineResult.Done, pipeline.run(id))
+        assertEquals("ok", rec().commentsStatus)
+        assertEquals(listOf("nice cut"), SaveDocumentJson.decodeComments(rec().commentsJson!!).map { it.text })
+        assertEquals(listOf("nice cut"), SaveDocumentJson.decode(poster.calls[0].content!!).comments.map { it.text })
+        assertEquals(1, media.downloads.size)                         // no second download
+        assertEquals(2, comments.calls.size)
+    }
+
+    @Test fun transientCommentsFailureAtTheCapIsStoredAsUnavailable() = runTest {
+        comments.result = networkDrop
+        repeat(4) { assertEquals(PipelineResult.Retry("Network problem, will retry"), pipeline.run(id)) }
+        assertEquals(PipelineResult.Done, pipeline.run(id))
+        assertEquals("unavailable", rec().commentsStatus)
+        assertEquals(5, comments.calls.size)
+        assertEquals(listOf("json", "video"), poster.calls.map { it.kind })
+    }
+
+    @Test fun partialCommentsAfterANetworkDropAreStoredWithoutRetry() = runTest {
+        comments.result = CommentsResult(
+            listOf(CommentDoc("u", "first page", null, null)), CommentsStatus.PARTIAL, "network error", false, transient = true,
+        )
+        assertEquals(PipelineResult.Done, pipeline.run(id))
+        assertEquals("partial", rec().commentsStatus)
+        assertEquals(1, comments.calls.size)
     }
 
     @Test fun otherYtDlpErrorRetriesUntilFiveAttemptsThenFails() = runTest {
@@ -344,7 +420,13 @@ class SavePipelineTest {
             val result = pipeline.run(save)
             val error = rec(save).error!!
             assertFalse(error, error.contains("SECRET"))
-            assertTrue(error, error in setOf("Network problem, will retry", "Instagram login needed", "Download failed"))
+            assertTrue(
+                error,
+                error in setOf(
+                    "Network problem, will retry", "Instagram login needed", "Download failed",
+                    "Instagram is limiting requests, will retry",
+                ),
+            )
             val shown = when (result) {
                 is PipelineResult.Retry -> result.reason
                 is PipelineResult.Failed -> result.userMessage

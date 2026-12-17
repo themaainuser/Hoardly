@@ -5,6 +5,7 @@ import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -89,6 +90,18 @@ class InstagramCommentsTest {
         assertEquals(0, r.comments.size)
         assertEquals(CommentsStatus.UNAVAILABLE, r.status)
         assertEquals("http 500", r.reason)
+        assertFalse(r.transient)
+    }
+
+    @Test fun networkFailureIsTransient() = runBlocking {
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START))
+        // No OkHttp-level retry, so the single disconnect is the whole outcome.
+        val noRetry = OkHttpClient.Builder().retryOnConnectionFailure(false).build()
+        val r = InstagramCommentsClient(noRetry, session, server.url("/")) { delays++ }.fetch("123", 50)
+        assertEquals(CommentsStatus.UNAVAILABLE, r.status)
+        assertEquals("network error", r.reason)
+        assertTrue(r.transient)
+        assertFalse(r.sessionExpired)
     }
 
     @Test fun loginRedirectMeansExpired() = runBlocking {

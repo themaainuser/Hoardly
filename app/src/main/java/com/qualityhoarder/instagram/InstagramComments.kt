@@ -28,6 +28,8 @@ data class CommentsResult(
     val status: CommentsStatus,
     val reason: String?,
     val sessionExpired: Boolean,
+    /** True only when a page failed with a network error, so a later attempt may succeed. */
+    val transient: Boolean = false,
 )
 
 object InstagramCommentsParser {
@@ -65,7 +67,7 @@ class InstagramCommentsClient(
 ) {
     private val http = client.newBuilder().followRedirects(false).followSslRedirects(false).build()
 
-    private class PageFailure(val reason: String, val sessionExpired: Boolean = false)
+    private class PageFailure(val reason: String, val sessionExpired: Boolean = false, val transient: Boolean = false)
 
     private sealed interface PageOutcome {
         class Ok(val comments: List<CommentDoc>, val next: String?) : PageOutcome
@@ -93,6 +95,7 @@ class InstagramCommentsClient(
                         if (first) CommentsStatus.UNAVAILABLE else CommentsStatus.PARTIAL,
                         f.reason,
                         f.sessionExpired,
+                        f.transient,
                     )
                 }
                 is PageOutcome.Ok -> {
@@ -154,7 +157,7 @@ class InstagramCommentsClient(
                 }
             }
         } catch (e: IOException) {
-            PageOutcome.Fail(PageFailure("network error"))
+            PageOutcome.Fail(PageFailure("network error", transient = true))
         }
     }
 

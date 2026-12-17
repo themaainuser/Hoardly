@@ -95,7 +95,7 @@ class SavePipeline(
         var rec = enter(start, SaveStatus.DOWNLOADING)
         val instagram = rec.platform == INSTAGRAM
         val cookies = if (instagram) cookiesFile() else null
-        val info = ytDlp { probe(rec.url, cookies, wantComments = !instagram) }
+        val info = ytDlp(cookies) { probe(rec.url, cookies, wantComments = !instagram) }
         if (!info.isVideo) throw StepFailure(PipelineResult.Failed(MSG_NOT_VIDEO))
         rec = rec.copy(
             uploader = info.uploader, caption = info.description, postedAt = info.timestampSec?.times(1000),
@@ -111,7 +111,7 @@ class SavePipeline(
         rec = save(rec)
 
         val pick = FormatSelector.choose(info.formats) as? FormatChoice.Pick
-        val video = pick?.let { p -> ytDlp { download(rec.url, p.spec, cookies, workDir(rec.id)) } }
+        val video = pick?.let { p -> ytDlp(cookies) { download(rec.url, p.spec, cookies, workDir(rec.id)) } }
         val size = video?.length() ?: 0L
         if (video == null || size > MAX_UPLOAD_BYTES) {
             video?.delete()
@@ -131,7 +131,10 @@ class SavePipeline(
         )
     }
 
-    /** Instagram only; never fails the save. */
+    /**
+     * Instagram only; never fails the save. A network drop before any comment arrived is retried
+     * (the status stays unset) until the last attempt, which stores "unavailable" and carries on.
+     */
     private suspend fun collectComments(start: SaveRecord): SaveRecord {
         val rec = enter(start, SaveStatus.COLLECTING)
         val result = try {
@@ -142,6 +145,9 @@ class SavePipeline(
             CommentsResult(emptyList(), CommentsStatus.UNAVAILABLE, "error", false)
         }
         if (result.sessionExpired) lastSessionExpired = true
+        if (result.status == CommentsStatus.UNAVAILABLE && result.transient && rec.attempts < MAX_ATTEMPTS) {
+            throw StepFailure(PipelineResult.Retry(MSG_NETWORK))
+        }
         return save(
             rec.copy(
                 commentsJson = SaveDocumentJson.encodeComments(result.comments.take(commentLimit)),
@@ -182,7 +188,7 @@ class SavePipeline(
         val latest = repo.get(saveId) ?: return PipelineResult.Failed(MSG_NOT_FOUND)
         var result = classify(e, latest)
         if (result is PipelineResult.Retry && latest.attempts >= MAX_ATTEMPTS) {
-            result = PipelineResult.Failed(MSG_DOWNLOAD)
+            result = PipelineResult.Failed(if (result.reason == MSG_RATE_LIMITED) MSG_BLOCKED else MSG_DOWNLOAD)
         }
         when (result) {
             is PipelineResult.Failed -> {
@@ -197,9 +203,13 @@ class SavePipeline(
 
     private fun classify(e: Exception, rec: SaveRecord): PipelineResult = when (e) {
         is StepFailure -> e.result
-        is MediaFailure ->
-            if (e.loginProblem && rec.platform == INSTAGRAM) PipelineResult.Failed(MSG_LOGIN, sessionExpired = true)
-            else PipelineResult.Retry(MSG_DOWNLOAD)
+        is MediaFailure -> when {
+            !e.loginProblem || rec.platform != INSTAGRAM -> PipelineResult.Retry(MSG_DOWNLOAD)
+            // No session, or yt-dlp says the cookies died: the owner must log in again.
+            e.cookiesInvalid || !e.hadSession -> PipelineResult.Failed(MSG_LOGIN, sessionExpired = true)
+            // Logged in, so "rate-limit reached or login required" is most likely a rate limit.
+            else -> PipelineResult.Retry(MSG_RATE_LIMITED)
+        }
         is TelegramException ->
             if (e.code in 400..499 && e.code != 429) PipelineResult.Failed("Telegram: ${e.description}")
             else PipelineResult.Retry(MSG_NETWORK)
@@ -207,14 +217,18 @@ class SavePipeline(
         else -> PipelineResult.Retry(MSG_DOWNLOAD)
     }
 
-    /** Runs a yt-dlp call. Its raw message is read once for the login check, then dropped. */
-    private suspend fun <T> ytDlp(block: suspend MediaFetcher.() -> T): T = try {
+    /** Runs a yt-dlp call. Its raw message is read once for the login checks, then dropped. */
+    private suspend fun <T> ytDlp(cookies: File?, block: suspend MediaFetcher.() -> T): T = try {
         media.block()
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
         val msg = e.message.orEmpty()
-        throw MediaFailure(msg.contains("login", ignoreCase = true) || msg.contains("Restricted"))
+        throw MediaFailure(
+            loginProblem = msg.contains("login", ignoreCase = true) || msg.contains("Restricted"),
+            cookiesInvalid = msg.contains("no longer valid", ignoreCase = true),
+            hadSession = cookies != null,
+        )
     }
 
     private suspend fun enter(rec: SaveRecord, status: SaveStatus): SaveRecord {
@@ -232,13 +246,19 @@ class SavePipeline(
 
     private fun CommentsStatus.stored(): String = name.lowercase()
 
-    private class StepFailure(val result: PipelineResult.Failed) : Exception(result.userMessage)
-    private class MediaFailure(val loginProblem: Boolean) : Exception("yt-dlp failed")
+    private class StepFailure(val result: PipelineResult) : Exception("step failed")
+    private class MediaFailure(
+        val loginProblem: Boolean,
+        val cookiesInvalid: Boolean,
+        val hadSession: Boolean,
+    ) : Exception("yt-dlp failed")
 
     companion object {
         const val MAX_ATTEMPTS = 5
         const val MSG_NETWORK = "Network problem, will retry"
         const val MSG_LOGIN = "Instagram login needed"
+        const val MSG_RATE_LIMITED = "Instagram is limiting requests, will retry"
+        const val MSG_BLOCKED = "Instagram blocked the download, try again later"
         const val MSG_DOWNLOAD = "Download failed"
         const val MSG_NOT_VIDEO = "Not a video, not saved"
         const val MSG_NOT_FOUND = "Save not found"

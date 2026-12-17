@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -48,6 +50,8 @@ internal fun badgeText(status: SaveStatus): String? = when (status) {
 fun SaveTile(
     record: SaveRecord,
     size: TileSize,
+    override: TileSize?,
+    onSetSize: (TileSize?) -> Unit,
     onTap: () -> Unit,
     onOpen: () -> Unit,
     onRetry: () -> Unit,
@@ -87,6 +91,17 @@ fun SaveTile(
             if (failed) {
                 DropdownMenuItem(text = { Text("Retry") }, onClick = { menuOpen = false; onRetry() })
                 DropdownMenuItem(text = { Text("Discard") }, onClick = { menuOpen = false; onDiscard() })
+            }
+            HorizontalDivider()
+            Text("Size", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+            listOf<Pair<String, TileSize?>>(
+                "Auto" to null, "Small" to TileSize.SMALL, "Medium" to TileSize.MEDIUM, "Large" to TileSize.LARGE,
+            ).forEach { (label, choice) ->
+                DropdownMenuItem(
+                    text = { Text(label) },
+                    leadingIcon = { RadioButton(selected = override == choice, onClick = null) },
+                    onClick = { menuOpen = false; onSetSize(choice) },
+                )
             }
         }
     }

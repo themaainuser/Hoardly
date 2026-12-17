@@ -43,6 +43,7 @@ import com.qualityhoarder.data.SaveRecord
 @Composable
 fun HomeScreen(onOpenSettings: () -> Unit, vm: HomeViewModel = viewModel()) {
     val saves by vm.saves.collectAsStateWithLifecycle()
+    val overrides by vm.sizeOverrides.collectAsStateWithLifecycle()
     val running by vm.listenerRunning.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var toDiscard by remember { mutableStateOf<SaveRecord?>(null) }
@@ -70,7 +71,7 @@ fun HomeScreen(onOpenSettings: () -> Unit, vm: HomeViewModel = viewModel()) {
                     )
                 }
                 else -> {
-                    val sizes = remember(list) { autoSizes(list.map { it.id }) }
+                    val sizes = remember(list, overrides) { resolveSizes(list.map { it.id }, overrides) }
                     LazyVerticalStaggeredGrid(
                         columns = StaggeredGridCells.Fixed(2),
                         modifier = Modifier.fillMaxSize(),
@@ -90,6 +91,8 @@ fun HomeScreen(onOpenSettings: () -> Unit, vm: HomeViewModel = viewModel()) {
                             SaveTile(
                                 record = record,
                                 size = sizes[index],
+                                override = overrides[record.id],
+                                onSetSize = { vm.setSize(record.id, it) },
                                 onTap = {
                                     when (tapAction(record.status)) {
                                         TapAction.RETRY -> {

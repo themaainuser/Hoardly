@@ -41,6 +41,14 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     val saves: StateFlow<List<SaveRecord>?> =
         repo.observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    private val tileSizes = TileSizeStore(app)
+
+    /** The owner's size choices by save id. */
+    val sizeOverrides: StateFlow<Map<String, TileSize>> = tileSizes.sizes
+
+    /** Null resets the tile to Auto. */
+    fun setSize(id: String, size: TileSize?) = tileSizes.set(id, size)
+
     val listenerRunning: StateFlow<Boolean> = ListenerControl.running
 
     fun startListener() = ListenerControl.start(getApplication())
@@ -66,6 +74,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 SaveWorker.workDir(app, record.id).deleteRecursively()
                 record.thumbnailPath?.let { File(it).delete() }
                 repo.delete(record.id)
+                tileSizes.set(record.id, null)
                 NotificationManagerCompat.from(app).cancel(Notifications.resultId(record.id))
                 // The pinned backup still lists it until it is published again.
                 BackupScheduler.schedule(app)

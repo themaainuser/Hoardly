@@ -43,3 +43,18 @@ fun autoSizes(ids: List<String>): List<TileSize> {
         size
     }
 }
+
+/**
+ * Sizes with the owner's choices applied. An override always wins and stays as chosen; an auto tile
+ * that would follow a LARGE tile, auto or chosen, becomes MEDIUM. Overrides for unknown ids are ignored.
+ */
+fun resolveSizes(ids: List<String>, overrides: Map<String, TileSize>): List<TileSize> {
+    var previous: TileSize? = null
+    return ids.map { id ->
+        val chosen = overrides[id]
+        var size = chosen ?: rawSize(id)
+        if (chosen == null && size == TileSize.LARGE && previous == TileSize.LARGE) size = TileSize.MEDIUM
+        previous = size
+        size
+    }
+}

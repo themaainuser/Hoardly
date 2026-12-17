@@ -47,7 +47,13 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     val sizeOverrides: StateFlow<Map<String, TileSize>> = tileSizes.sizes
 
     /** Null resets the tile to Auto. */
-    fun setSize(id: String, size: TileSize?) = tileSizes.set(id, size)
+    fun setSize(id: String, size: TileSize?) {
+        viewModelScope.launch(Dispatchers.IO) { tileSizes.set(id, size) }
+    }
+
+    init {
+        viewModelScope.launch(Dispatchers.IO) { tileSizes.load() }
+    }
 
     val listenerRunning: StateFlow<Boolean> = ListenerControl.running
 

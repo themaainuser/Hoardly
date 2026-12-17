@@ -7,11 +7,19 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /** The owner's tile size choices, kept in private preferences. Cosmetic: not in Room, not in the backup. */
 class TileSizeStore(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences(NAME, Context.MODE_PRIVATE)
-    private val _sizes = MutableStateFlow(read())
+    private val appContext = context.applicationContext
+
+    // The first access reads the file from disk, so only call load() and set() off the main thread.
+    private val prefs by lazy { appContext.getSharedPreferences(NAME, Context.MODE_PRIVATE) }
+    private val _sizes = MutableStateFlow<Map<String, TileSize>>(emptyMap())
     val sizes: StateFlow<Map<String, TileSize>> = _sizes.asStateFlow()
 
-    /** Null means Auto: the override is removed. */
+    /** Reads the saved choices. Blocking disk work: call from Dispatchers.IO. */
+    fun load() {
+        _sizes.value = read()
+    }
+
+    /** Null means Auto: the override is removed. Blocking disk work: call from Dispatchers.IO. */
     fun set(id: String, size: TileSize?) {
         prefs.edit().apply { if (size == null) remove(id) else putString(id, size.name) }.apply()
         _sizes.value = read()

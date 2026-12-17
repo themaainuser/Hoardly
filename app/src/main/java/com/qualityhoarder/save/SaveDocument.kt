@@ -70,6 +70,10 @@ object SaveDocumentJson {
 
     internal fun decodeComments(s: String): List<CommentDoc> =
         json.decodeFromString(kotlinx.serialization.builtins.ListSerializer(CommentDoc.serializer()), s)
+
+    /** The compact form stored in `SaveRecord.commentsJson` (nulls are written, as by default). */
+    internal fun encodeComments(comments: List<CommentDoc>): String =
+        Json.encodeToString(kotlinx.serialization.builtins.ListSerializer(CommentDoc.serializer()), comments)
 }
 
 fun SaveRecord.toDocument(zone: ZoneId = ZoneId.systemDefault()): SaveDocument = SaveDocument(

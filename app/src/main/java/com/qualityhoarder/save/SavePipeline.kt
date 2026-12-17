@@ -1,0 +1,250 @@
+package com.qualityhoarder.save
+
+import com.qualityhoarder.data.BotMessageLink
+import com.qualityhoarder.data.LinkKind
+import com.qualityhoarder.data.SaveRecord
+import com.qualityhoarder.data.SaveRepository
+import com.qualityhoarder.data.SaveStatus
+import com.qualityhoarder.instagram.CommentsResult
+import com.qualityhoarder.instagram.CommentsStatus
+import com.qualityhoarder.media.FormatChoice
+import com.qualityhoarder.media.FormatSelector
+import com.qualityhoarder.media.MediaFetcher
+import com.qualityhoarder.telegram.TelegramException
+import java.io.File
+import java.io.IOException
+import kotlin.coroutines.cancellation.CancellationException
+
+/** Comments for an Instagram save. Other platforms take theirs from the probe. */
+interface CommentsSource {
+    suspend fun fetch(record: SaveRecord, limit: Int): CommentsResult
+}
+
+/** Writes a small JPEG preview of [video] to [out]. Returns null when it can't. */
+interface Thumbnailer {
+    fun make(video: File, out: File): File?
+}
+
+sealed interface PipelineResult {
+    data object Done : PipelineResult
+    data class Retry(val reason: String) : PipelineResult
+    data class Failed(val userMessage: String, val sessionExpired: Boolean = false) : PipelineResult
+}
+
+/**
+ * One save: probe and download, comments, the JSON post, the video post, then deleting the local
+ * files. Each step stores its result on the record, so a re-run skips finished steps: nothing is
+ * posted twice, and the video is deleted only after its post exists. Errors become curated
+ * messages; raw exception text never reaches the record or the result.
+ */
+class SavePipeline(
+    private val repo: SaveRepository,
+    private val media: MediaFetcher,
+    private val comments: CommentsSource,
+    private val poster: ChannelPoster,
+    private val thumbs: Thumbnailer,
+    private val workDir: (String) -> File,
+    private val thumbDir: File,
+    private val cookiesFile: () -> File?,
+    private val commentLimit: Int,
+    private val clock: () -> Long,
+    private val onSaved: suspend () -> Unit,
+) {
+    /** Set when this run saw an expired Instagram session, from the comments or the download. */
+    var lastSessionExpired: Boolean = false
+        private set
+
+    /** Called as each step starts (DOWNLOADING, COLLECTING, UPLOADING), for the progress notification. */
+    var onStep: suspend (SaveStatus) -> Unit = {}
+
+    private var lastStep: SaveStatus? = null
+
+    suspend fun run(saveId: String): PipelineResult {
+        lastSessionExpired = false
+        lastStep = null
+        val stored = repo.get(saveId) ?: return PipelineResult.Failed(MSG_NOT_FOUND)
+        if (stored.status == SaveStatus.IN_CHANNEL) return PipelineResult.Done
+        var rec = save(stored.copy(attempts = stored.attempts + 1, error = null))
+        try {
+            if (needsDownload(rec)) rec = download(rec)
+            if (rec.commentsStatus == null) rec = collectComments(rec)
+            if (rec.jsonMessageId == null) rec = postJson(rec)
+            if (rec.videoMessageId == null) rec = postVideo(rec)
+            workDir(rec.id).deleteRecursively()
+            save(rec.copy(localVideoPath = null, status = SaveStatus.IN_CHANNEL, error = null))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return fail(saveId, e)
+        }
+        try {
+            onSaved()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // The save is in the channel; the backup catches up on the next save.
+        }
+        return PipelineResult.Done
+    }
+
+    private fun needsDownload(rec: SaveRecord): Boolean =
+        rec.videoMessageId == null && !rec.noVideo && rec.localVideoPath?.let { File(it).isFile } != true
+
+    /** Probe, choose a format, download into [workDir], check the real size, make the thumbnail. */
+    private suspend fun download(start: SaveRecord): SaveRecord {
+        var rec = enter(start, SaveStatus.DOWNLOADING)
+        val instagram = rec.platform == INSTAGRAM
+        val cookies = if (instagram) cookiesFile() else null
+        val info = ytDlp { probe(rec.url, cookies, wantComments = !instagram) }
+        if (!info.isVideo) throw StepFailure(PipelineResult.Failed(MSG_NOT_VIDEO))
+        rec = rec.copy(
+            uploader = info.uploader, caption = info.description, postedAt = info.timestampSec?.times(1000),
+            durationSec = info.durationSec, likeCount = info.likeCount, viewCount = info.viewCount,
+            width = info.width, height = info.height,
+        )
+        if (!instagram) {
+            rec = rec.copy(
+                commentsJson = SaveDocumentJson.encodeComments(info.comments.take(commentLimit)),
+                commentsStatus = CommentsStatus.OK.stored(),
+            )
+        }
+        rec = save(rec)
+
+        val pick = FormatSelector.choose(info.formats) as? FormatChoice.Pick
+        val video = pick?.let { p -> ytDlp { download(rec.url, p.spec, cookies, workDir(rec.id)) } }
+        val size = video?.length() ?: 0L
+        if (video == null || size > MAX_UPLOAD_BYTES) {
+            video?.delete()
+            return save(rec.copy(noVideo = true, localVideoPath = null, sizeBytes = null, tooBigToFetchBack = false))
+        }
+        thumbDir.mkdirs()
+        val thumb = try {
+            thumbs.make(video, File(thumbDir, "${rec.id}.jpg"))
+        } catch (e: Exception) {
+            null
+        }
+        return save(
+            rec.copy(
+                noVideo = false, localVideoPath = video.absolutePath, sizeBytes = size,
+                tooBigToFetchBack = size > MAX_FETCH_BYTES, thumbnailPath = thumb?.absolutePath,
+            ),
+        )
+    }
+
+    /** Instagram only; never fails the save. */
+    private suspend fun collectComments(start: SaveRecord): SaveRecord {
+        val rec = enter(start, SaveStatus.COLLECTING)
+        val result = try {
+            comments.fetch(rec, commentLimit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            CommentsResult(emptyList(), CommentsStatus.UNAVAILABLE, "error", false)
+        }
+        if (result.sessionExpired) lastSessionExpired = true
+        return save(
+            rec.copy(
+                commentsJson = SaveDocumentJson.encodeComments(result.comments.take(commentLimit)),
+                commentsStatus = result.status.stored(),
+            ),
+        )
+    }
+
+    private suspend fun postJson(start: SaveRecord): SaveRecord {
+        var rec = enter(start, SaveStatus.UPLOADING)
+        val name = "reel_${rec.shortcode ?: rec.id}.json"
+        val file = File(workDir(rec.id).apply { mkdirs() }, name)
+        file.writeText(SaveDocumentJson.encode(rec.toDocument()))
+        val posted = poster.postJson(file, name)
+        rec = save(rec.copy(jsonMessageId = posted.messageId, jsonFileId = posted.fileId))
+        repo.putLink(BotMessageLink(posted.messageId, rec.id, LinkKind.JSON, createdAt = clock()))
+        return rec
+    }
+
+    /** The video, or the text post when there is no video, as a reply to the JSON post. */
+    private suspend fun postVideo(start: SaveRecord): SaveRecord {
+        var rec = enter(start, SaveStatus.UPLOADING)
+        val replyTo = checkNotNull(rec.jsonMessageId)
+        val caption = CaptionFormatter.build(rec.note, rec.uploader, rec.caption, rec.url)
+        val posted = if (rec.noVideo) {
+            poster.postTextWithButton("$caption\n$TOO_LARGE_LINE", replyTo, rec.id)
+        } else {
+            val video = File(checkNotNull(rec.localVideoPath))
+            poster.postVideo(video, caption, replyTo, rec.id, rec.width, rec.height, rec.durationSec)
+        }
+        rec = save(rec.copy(videoMessageId = posted.messageId, videoFileId = posted.fileId))
+        repo.putLink(BotMessageLink(posted.messageId, rec.id, LinkKind.VIDEO, createdAt = clock()))
+        return rec
+    }
+
+    /** Stores the failure on the latest record (a step may have saved progress before throwing). */
+    private suspend fun fail(saveId: String, e: Exception): PipelineResult {
+        val latest = repo.get(saveId) ?: return PipelineResult.Failed(MSG_NOT_FOUND)
+        var result = classify(e, latest)
+        if (result is PipelineResult.Retry && latest.attempts >= MAX_ATTEMPTS) {
+            result = PipelineResult.Failed(MSG_DOWNLOAD)
+        }
+        when (result) {
+            is PipelineResult.Failed -> {
+                if (result.sessionExpired) lastSessionExpired = true
+                save(latest.copy(status = SaveStatus.FAILED, error = result.userMessage))
+            }
+            is PipelineResult.Retry -> save(latest.copy(error = result.reason))
+            PipelineResult.Done -> Unit
+        }
+        return result
+    }
+
+    private fun classify(e: Exception, rec: SaveRecord): PipelineResult = when (e) {
+        is StepFailure -> e.result
+        is MediaFailure ->
+            if (e.loginProblem && rec.platform == INSTAGRAM) PipelineResult.Failed(MSG_LOGIN, sessionExpired = true)
+            else PipelineResult.Retry(MSG_DOWNLOAD)
+        is TelegramException ->
+            if (e.code in 400..499 && e.code != 429) PipelineResult.Failed("Telegram: ${e.description}")
+            else PipelineResult.Retry(MSG_NETWORK)
+        is IOException -> PipelineResult.Retry(MSG_NETWORK)
+        else -> PipelineResult.Retry(MSG_DOWNLOAD)
+    }
+
+    /** Runs a yt-dlp call. Its raw message is read once for the login check, then dropped. */
+    private suspend fun <T> ytDlp(block: suspend MediaFetcher.() -> T): T = try {
+        media.block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        val msg = e.message.orEmpty()
+        throw MediaFailure(msg.contains("login", ignoreCase = true) || msg.contains("Restricted"))
+    }
+
+    private suspend fun enter(rec: SaveRecord, status: SaveStatus): SaveRecord {
+        if (lastStep != status) {
+            lastStep = status
+            onStep(status)
+        }
+        return if (rec.status == status) rec else save(rec.copy(status = status))
+    }
+
+    private suspend fun save(rec: SaveRecord): SaveRecord {
+        repo.update(rec)
+        return rec
+    }
+
+    private fun CommentsStatus.stored(): String = name.lowercase()
+
+    private class StepFailure(val result: PipelineResult.Failed) : Exception(result.userMessage)
+    private class MediaFailure(val loginProblem: Boolean) : Exception("yt-dlp failed")
+
+    companion object {
+        const val MAX_ATTEMPTS = 5
+        const val MSG_NETWORK = "Network problem, will retry"
+        const val MSG_LOGIN = "Instagram login needed"
+        const val MSG_DOWNLOAD = "Download failed"
+        const val MSG_NOT_VIDEO = "Not a video, not saved"
+        const val MSG_NOT_FOUND = "Save not found"
+        const val TOO_LARGE_LINE = "⚠️ Video too large to upload; not kept."
+        private const val INSTAGRAM = "instagram"
+        private const val MAX_UPLOAD_BYTES = 50L shl 20
+        private const val MAX_FETCH_BYTES = 20L shl 20
+    }
+}

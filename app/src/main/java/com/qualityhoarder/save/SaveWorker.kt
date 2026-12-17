@@ -13,6 +13,7 @@ import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.qualityhoarder.backup.BackupScheduler
 import com.qualityhoarder.core.AppSettings
 import com.qualityhoarder.core.InstagramSession
 import com.qualityhoarder.core.KeystoreSecretStore
@@ -78,7 +79,7 @@ class SaveWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             },
             commentLimit = settings.commentLimit,
             clock = System::currentTimeMillis,
-            onSaved = {},
+            onSaved = { BackupScheduler.schedule(applicationContext) },
         )
         pipeline.onStep = { showStep(it) }
 

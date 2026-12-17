@@ -1,0 +1,140 @@
+package com.qualityhoarder.backup
+
+import com.qualityhoarder.data.FakeSaveRepository
+import com.qualityhoarder.telegram.TelegramException
+import com.qualityhoarder.testing.link
+import com.qualityhoarder.testing.record
+import java.io.File
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+class FakeBackupTransport : BackupTransport {
+    var sent = 0
+    var replaced = 0
+    var nextId = 500L
+    var lastSentId: Long? = null
+    var pinned: Long? = null
+    var pinnedFile: String? = null
+    var pinnedMessageId = 777L
+    var replaceError: Throwable? = null
+    var lastFileText: String? = null
+    val seenFiles = mutableListOf<File>()
+
+    override suspend fun send(file: File): Long {
+        sent++; seenFiles += file; lastFileText = file.readText()
+        lastSentId = nextId++
+        return lastSentId!!
+    }
+
+    override suspend fun replace(messageId: Long, file: File) {
+        replaced++; seenFiles += file
+        replaceError?.let { throw it }
+        lastFileText = file.readText()
+    }
+
+    override suspend fun pin(messageId: Long) { pinned = messageId }
+
+    override suspend fun pinnedDocument(): PinnedBackup? =
+        pinnedFile?.let { PinnedBackup(pinnedMessageId, "fid") }
+
+    override suspend fun download(fileId: String, dest: File) { dest.writeText(pinnedFile!!) }
+}
+
+class FakeBackupState : BackupState {
+    var id: Long? = null
+    var publishedAt: Long? = null
+    override suspend fun messageId() = id
+    override suspend fun setMessageId(id: Long) { this.id = id }
+    override suspend fun setPublishedAt(at: Long) { publishedAt = at }
+}
+
+class BackupManagerTest {
+    private val repo = FakeSaveRepository()
+    private val transport = FakeBackupTransport()
+    private val state = FakeBackupState()
+    private lateinit var tmp: File
+    private lateinit var mgr: BackupManager
+
+    @Before fun setUp() {
+        tmp = kotlin.io.path.createTempDirectory("backup").toFile()
+        mgr = BackupManager(repo, transport, state, tmp) { 42L }
+    }
+
+    @After fun tearDown() { tmp.deleteRecursively() }
+
+    private fun snapshotWith(n: Int) = BackupCodec.encode(
+        BackupSnapshot(createdAt = 1, saves = (1..n).map { record(id = "s$it") }, links = listOf(link()))
+    )
+
+    @Test fun firstPublishSendsAndPins() = runTest {
+        mgr.publish()
+        assertEquals(1, transport.sent)
+        assertEquals(transport.lastSentId, transport.pinned)
+        assertEquals(transport.lastSentId, state.id)
+        assertEquals(42L, state.publishedAt)
+        assertTrue(tmp.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test fun laterPublishReplacesSameMessage() = runTest {
+        mgr.publish(); mgr.publish()
+        assertEquals(1, transport.sent)
+        assertEquals(1, transport.replaced)
+    }
+
+    @Test fun replaceMessageMissingSendsAndPinsNew() = runTest {
+        mgr.publish()
+        transport.replaceError = TelegramException(400, "Bad Request: message to edit not found", null)
+        mgr.publish()
+        assertEquals(2, transport.sent)
+        assertEquals(transport.lastSentId, transport.pinned)
+        assertEquals(transport.lastSentId, state.id)
+    }
+
+    @Test fun replaceMessageIdInvalidSendsNew() = runTest {
+        mgr.publish()
+        transport.replaceError = TelegramException(400, "Bad Request: MESSAGE_ID_INVALID", null)
+        mgr.publish()
+        assertEquals(2, transport.sent)
+    }
+
+    @Test fun messageNotModifiedCountsAsSuccess() = runTest {
+        mgr.publish()
+        transport.replaceError = TelegramException(400, "Bad Request: message is not modified", null)
+        mgr.publish()
+        assertEquals(1, transport.sent)
+        assertEquals(42L, state.publishedAt)
+    }
+
+    @Test fun otherErrorsPropagateAndCleanUp() = runTest {
+        mgr.publish()
+        transport.replaceError = TelegramException(429, "Too Many Requests", 3)
+        try { mgr.publish(); org.junit.Assert.fail() } catch (e: TelegramException) { assertEquals(429, e.code) }
+        assertTrue(tmp.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test fun restoreLoadsSavesAndLinks() = runTest {
+        transport.pinnedFile = snapshotWith(3)
+        assertEquals(3, mgr.restore())
+        assertEquals(3, repo.all().size)
+        assertEquals(1, repo.allLinks().size)
+        assertTrue(tmp.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test fun restoreStoresPinnedMessageId() = runTest {
+        transport.pinnedFile = snapshotWith(1)
+        mgr.restore()
+        assertEquals(777L, state.id)
+        mgr.publish()
+        assertEquals(0, transport.sent)
+        assertEquals(1, transport.replaced)
+    }
+
+    @Test fun restoreNullWhenNothingPinned() = runTest {
+        assertNull(mgr.restore())
+    }
+}

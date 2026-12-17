@@ -335,6 +335,37 @@ class SavePipelineTest {
         assertEquals(PipelineResult.Failed("Instagram login needed", sessionExpired = true), pipeline.run(id))
     }
 
+    // ---- F1: yt-dlp's "not a video" errors fail at once ----
+
+    @Test fun noVideoFormatsFoundFailsAsNotAVideoAfterOneProbe() = runTest {
+        media.probeError = IOException("ERROR: [Instagram] DAbCd: No video formats found!; please report this issue")
+        assertEquals(PipelineResult.Failed("Not a video, not saved"), pipeline.run(id))
+        assertEquals(1, media.probes.size)
+        assertEquals(SaveStatus.FAILED, rec().status)
+        assertEquals("Not a video, not saved", rec().error)
+        assertTrue(poster.calls.isEmpty())
+        assertFalse(pipeline.lastSessionExpired)
+    }
+
+    @Test fun noVideoInThisPostFailsAsNotAVideoAfterOneProbe() = runTest {
+        loggedIn = false
+        media.probeError = IOException("ERROR: [Instagram] DAbCd: There is no video in this post")
+        assertEquals(PipelineResult.Failed("Not a video, not saved"), pipeline.run(id))
+        assertEquals(1, media.probes.size)
+        assertEquals(SaveStatus.FAILED, rec().status)
+        assertTrue(poster.calls.isEmpty())
+    }
+
+    @Test fun instagramLinkWithoutShortcodeUsesCookiesAndStoresCommentsUnavailableWithoutARequest() = runTest {
+        val tv = repo.create("https://www.instagram.com/tv/XYZ/", "instagram", null, null, now).id
+        assertEquals(PipelineResult.Done, pipeline.run(tv))
+        assertEquals(cookies, media.probes.single().cookiesFile)
+        assertFalse(media.probes.single().wantComments)
+        assertTrue(comments.calls.isEmpty())
+        assertEquals("unavailable", rec(tv).commentsStatus)
+        assertEquals(listOf("json", "video"), poster.calls.map { it.kind })
+    }
+
     @Test fun ytDlpLoginTextOnOtherSitesIsAPlainDownloadRetry() = runTest {
         val yt = newYoutubeSave()
         media.probeError = IOException("ERROR: login required")

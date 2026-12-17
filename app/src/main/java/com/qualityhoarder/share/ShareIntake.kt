@@ -25,6 +25,7 @@ class ShareIntake(private val resolver: LinkResolver, private val repo: SaveRepo
         val resolved = if (isShare) {
             try { resolver.resolve(first) } catch (e: IOException) { return Intake.Failed(FAILED_MESSAGE) }
         } else first
+        if (LinkParser.isInstagramStory(resolved)) return Intake.Failed(STORIES_MESSAGE)
         val link = LinkParser.classify(resolved) ?: return Intake.NoUrl
         val existing = repo.findByUrl(link.url)
         return if (existing != null) Intake.AlreadySaved(existing) else Intake.Ready(link)
@@ -36,5 +37,8 @@ class ShareIntake(private val resolver: LinkResolver, private val repo: SaveRepo
         is OtherVideoLink -> repo.create(link.url, link.host, null, note, now)
     }
 
-    companion object { const val FAILED_MESSAGE = "Couldn't open the share link" }
+    companion object {
+        const val FAILED_MESSAGE = "Couldn't open the share link"
+        const val STORIES_MESSAGE = "Stories can't be saved yet"
+    }
 }

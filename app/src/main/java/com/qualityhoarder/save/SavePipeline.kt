@@ -134,10 +134,13 @@ class SavePipeline(
     /**
      * Instagram only; never fails the save. A network drop before any comment arrived is retried
      * (the status stays unset) until the last attempt, which stores "unavailable" and carries on.
+     * A link with no shortcode (e.g. an unresolved /share/ link) has no comments to ask for.
      */
     private suspend fun collectComments(start: SaveRecord): SaveRecord {
         val rec = enter(start, SaveStatus.COLLECTING)
-        val result = try {
+        val result = if (rec.shortcode == null) {
+            CommentsResult(emptyList(), CommentsStatus.UNAVAILABLE, "no shortcode", false)
+        } else try {
             comments.fetch(rec, commentLimit)
         } catch (e: CancellationException) {
             throw e
@@ -204,6 +207,8 @@ class SavePipeline(
     private fun classify(e: Exception, rec: SaveRecord): PipelineResult = when (e) {
         is StepFailure -> e.result
         is MediaFailure -> when {
+            // A photo post or carousel: retrying can't help.
+            e.notVideo -> PipelineResult.Failed(MSG_NOT_VIDEO)
             !e.loginProblem || rec.platform != INSTAGRAM -> PipelineResult.Retry(MSG_DOWNLOAD)
             // No session, or yt-dlp says the cookies died: the owner must log in again.
             e.cookiesInvalid || !e.hadSession -> PipelineResult.Failed(MSG_LOGIN, sessionExpired = true)
@@ -225,6 +230,7 @@ class SavePipeline(
     } catch (e: Exception) {
         val msg = e.message.orEmpty()
         throw MediaFailure(
+            notVideo = NOT_VIDEO_ERRORS.any { msg.contains(it, ignoreCase = true) },
             loginProblem = msg.contains("login", ignoreCase = true) || msg.contains("Restricted"),
             cookiesInvalid = msg.contains("no longer valid", ignoreCase = true),
             hadSession = cookies != null,
@@ -248,6 +254,7 @@ class SavePipeline(
 
     private class StepFailure(val result: PipelineResult) : Exception("step failed")
     private class MediaFailure(
+        val notVideo: Boolean,
         val loginProblem: Boolean,
         val cookiesInvalid: Boolean,
         val hadSession: Boolean,
@@ -266,5 +273,8 @@ class SavePipeline(
         private const val INSTAGRAM = "instagram"
         private const val MAX_UPLOAD_BYTES = 50L shl 20
         private const val MAX_FETCH_BYTES = 20L shl 20
+
+        // yt-dlp 2025.11.12 for a photo post: logged in, then logged out.
+        private val NOT_VIDEO_ERRORS = listOf("No video formats found", "There is no video in this post")
     }
 }

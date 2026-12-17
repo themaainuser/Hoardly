@@ -5,7 +5,9 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 sealed interface SourceLink { val url: String }
-data class InstagramLink(override val url: String, val shortcode: String) : SourceLink
+
+/** Any instagram.com link. [shortcode] is null when the path isn't a reel or post (e.g. a /share/ link). */
+data class InstagramLink(override val url: String, val shortcode: String?) : SourceLink
 data class OtherVideoLink(override val url: String, val host: String) : SourceLink
 
 object LinkParser {
@@ -16,14 +18,26 @@ object LinkParser {
     fun firstUrl(text: String?): String? =
         text?.let { urlRegex.find(it)?.value?.trimEnd('.', ',', ';', ':', '!', '?', ')', ']', '>', '"', '\'') }
 
+    /**
+     * Every instagram.com host is the Instagram platform, so its saves get the session cookies; a
+     * path that isn't a reel or post keeps its own URL and has no shortcode.
+     */
     fun classify(url: String): SourceLink? {
         val http = url.trim().toHttpUrlOrNull() ?: return null
         val host = http.host
-        if (host == "instagram.com" || host.endsWith(".instagram.com")) {
-            instagramLink(http)?.let { return it }
+        if (isInstagramHost(host)) {
+            return instagramLink(http) ?: InstagramLink(stripQuery(http, host), null)
         }
         return OtherVideoLink(stripQuery(http, host), host)
     }
+
+    /** An Instagram Story or highlight (`/stories/...`): not saved yet. */
+    fun isInstagramStory(url: String): Boolean {
+        val http = url.trim().toHttpUrlOrNull() ?: return false
+        return isInstagramHost(http.host) && http.pathSegments.firstOrNull() == "stories"
+    }
+
+    private fun isInstagramHost(host: String) = host == "instagram.com" || host.endsWith(".instagram.com")
 
     private fun instagramLink(http: HttpUrl): InstagramLink? {
         val segments = http.pathSegments
@@ -40,7 +54,7 @@ object LinkParser {
     private fun stripQuery(http: HttpUrl, host: String): String {
         val builder = http.newBuilder().fragment(null)
         when {
-            host == "instagram.com" || host.endsWith(".instagram.com") -> builder.query(null)
+            isInstagramHost(host) -> builder.query(null)
             host == "youtube.com" || host.endsWith(".youtube.com") -> {
                 builder.query(null)
                 http.queryParameter("v")?.let { builder.addQueryParameter("v", it) }

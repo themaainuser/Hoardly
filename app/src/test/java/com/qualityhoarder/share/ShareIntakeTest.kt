@@ -1,6 +1,7 @@
 package com.qualityhoarder.share
 
 import com.qualityhoarder.data.FakeSaveRepository
+import com.qualityhoarder.link.InstagramLink
 import com.qualityhoarder.link.LinkResolver
 import com.qualityhoarder.link.OtherVideoLink
 import kotlinx.coroutines.test.runTest
@@ -11,6 +12,7 @@ import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Before
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
@@ -66,6 +68,22 @@ class ShareIntakeTest {
         val r = intake.save(l, null, 5)
         assertEquals("www.youtube.com", r.platform)
         assertEquals(null, r.shortcode)
+    }
+
+    @Test fun storiesAreRejectedAtIntake() = runTest {
+        val result = intake.inspect("https://www.instagram.com/stories/someone/3456789012/?igsh=x")
+        assertEquals(Intake.Failed("Stories can't be saved yet"), result)
+        assertTrue(repo.all().isEmpty())
+        assertEquals(0, requested.size)
+    }
+
+    @Test fun unknownInstagramPathIsSavedAsInstagramWithoutShortcode() = runTest {
+        val l = (intake.inspect("https://www.instagram.com/tv/XYZ/?igsh=1") as Intake.Ready).link
+        assertTrue(l is InstagramLink)
+        val r = intake.save(l, null, 5)
+        assertEquals("instagram", r.platform)
+        assertNull(r.shortcode)
+        assertEquals("https://www.instagram.com/tv/XYZ/", r.url)
     }
 
     @Test fun shareLinkIsResolvedBeforeClassification() = runTest {

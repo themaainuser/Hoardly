@@ -1,6 +1,7 @@
 package com.qualityhoarder.link
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -33,8 +34,23 @@ class LinkParserTest {
     @Test fun unknownHostKeepsQueryDropsFragment() = assertEquals(
         "https://www.facebook.com/watch/?v=123",
         LinkParser.classify("https://www.facebook.com/watch/?v=123#frag")?.url)
-    @Test fun unresolvedShareLinkIsNotInstagramLink() =
-        assertTrue(LinkParser.classify("https://www.instagram.com/share/reel/xyz") is OtherVideoLink)
-    @Test fun reelsAudioIsNotInstagramLink() =
-        assertTrue(LinkParser.classify("https://www.instagram.com/reels/audio/123/") is OtherVideoLink)
+    // Every instagram.com link is the Instagram platform (so it gets the cookies); only known
+    // paths carry a shortcode.
+    @Test fun unresolvedShareLinkIsInstagramWithoutShortcode() = assertEquals(
+        InstagramLink("https://www.instagram.com/share/reel/xyz", null),
+        LinkParser.classify("https://www.instagram.com/share/reel/xyz?igsh=abc"))
+    @Test fun reelsAudioIsInstagramWithoutShortcode() = assertEquals(
+        InstagramLink("https://www.instagram.com/reels/audio/123/", null),
+        LinkParser.classify("https://www.instagram.com/reels/audio/123/"))
+    @Test fun unknownInstagramPathIsInstagramWithoutShortcode() = assertEquals(
+        InstagramLink("https://instagram.com/tv/XYZ/", null),
+        LinkParser.classify("https://instagram.com/tv/XYZ/?igsh=1#frag"))
+    @Test fun storiesAreDetected() {
+        assertTrue(LinkParser.isInstagramStory("https://www.instagram.com/stories/someone/3456789012/?igsh=x"))
+        assertTrue(LinkParser.isInstagramStory("https://instagram.com/stories/highlights/1790000/"))
+        assertFalse(LinkParser.isInstagramStory("https://www.instagram.com/reel/ABC/"))
+        assertFalse(LinkParser.isInstagramStory("https://www.instagram.com/someone/stories/"))
+        assertFalse(LinkParser.isInstagramStory("https://www.example.com/stories/x/"))
+        assertFalse(LinkParser.isInstagramStory("not a url"))
+    }
 }

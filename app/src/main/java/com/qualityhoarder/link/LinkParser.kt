@@ -27,19 +27,24 @@ object LinkParser {
 
     private fun instagramLink(http: HttpUrl): InstagramLink? {
         val segments = http.pathSegments
+        if (segments.firstOrNull() == "share") return null
         for (i in 0 until segments.size - 1) {
             val kind = instagramKinds[segments[i]] ?: continue
             val code = segments[i + 1]
-            if (code.isEmpty()) continue
+            if (code.isEmpty() || code == "audio") continue
             return InstagramLink("https://www.instagram.com/$kind/$code/", code)
         }
         return null
     }
 
     private fun stripQuery(http: HttpUrl, host: String): String {
-        val builder = http.newBuilder().fragment(null).query(null)
-        if (host == "youtube.com" || host.endsWith(".youtube.com")) {
-            http.queryParameter("v")?.let { builder.addQueryParameter("v", it) }
+        val builder = http.newBuilder().fragment(null)
+        when {
+            host == "instagram.com" || host.endsWith(".instagram.com") -> builder.query(null)
+            host == "youtube.com" || host.endsWith(".youtube.com") -> {
+                builder.query(null)
+                http.queryParameter("v")?.let { builder.addQueryParameter("v", it) }
+            }
         }
         return builder.build().toString()
     }

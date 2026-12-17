@@ -2,6 +2,7 @@ package com.qualityhoarder.link
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LinkParserTest {
@@ -29,4 +30,11 @@ class LinkParserTest {
         assertEquals("63", LinkParser.shortcodeToPk("_"))
         assertEquals(LinkParser.shortcodeToPk("BAAAAAAAAAA"), LinkParser.shortcodeToPk("BAAAAAAAAAAzzzz"))
     }
+    @Test fun unknownHostKeepsQueryDropsFragment() = assertEquals(
+        "https://www.facebook.com/watch/?v=123",
+        LinkParser.classify("https://www.facebook.com/watch/?v=123#frag")?.url)
+    @Test fun unresolvedShareLinkIsNotInstagramLink() =
+        assertTrue(LinkParser.classify("https://www.instagram.com/share/reel/xyz") is OtherVideoLink)
+    @Test fun reelsAudioIsNotInstagramLink() =
+        assertTrue(LinkParser.classify("https://www.instagram.com/reels/audio/123/") is OtherVideoLink)
 }

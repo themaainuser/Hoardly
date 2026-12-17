@@ -26,7 +26,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,19 +37,18 @@ import com.qualityhoarder.core.KeystoreSecretStore
 import com.qualityhoarder.core.SecretKey
 import com.qualityhoarder.data.AppDatabase
 import com.qualityhoarder.data.RoomSaveRepository
+import com.qualityhoarder.link.InstagramHeadersInterceptor
 import com.qualityhoarder.link.LinkResolver
 import com.qualityhoarder.link.SourceLink
 import com.qualityhoarder.save.SaveScheduler
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-
-private const val DESKTOP_UA =
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
 class ShareActivity : ComponentActivity() {
     private lateinit var intake: ShareIntake
@@ -75,8 +74,8 @@ class ShareActivity : ComponentActivity() {
                         link = ask.link,
                         savedOn = ask.savedOn,
                         onSave = { note -> saveAndFinish(ask.link, note) },
-                        onSkip = { if (ask.savedOn == null) saveAndFinish(ask.link, null) else finish() },
-                        onCancel = { finish() },
+                        onSkip = { if (ask.savedOn == null) saveAndFinish(ask.link, null) else if (!handled) finish() },
+                        onCancel = { if (!handled) finish() },
                     )
                 }
             }
@@ -110,7 +109,7 @@ class ShareActivity : ComponentActivity() {
         handled = true
         val appContext = applicationContext
         lifecycleScope.launch {
-            withContext(Dispatchers.IO) {
+            withContext(NonCancellable + Dispatchers.IO) {
                 val saved = intake.save(link, note?.trim()?.ifEmpty { null }, System.currentTimeMillis())
                 SaveScheduler.enqueue(appContext, saved.id)
             }
@@ -122,21 +121,14 @@ class ShareActivity : ComponentActivity() {
         val session = try {
             KeystoreSecretStore(applicationContext).get(SecretKey.INSTAGRAM_COOKIES)?.let { InstagramSession.fromJson(it) }
         } catch (e: Exception) { null }
-        val cookie = session?.cookieHeader()?.takeIf { it.isNotEmpty() }
-        return OkHttpClient.Builder().addInterceptor { chain ->
-            val req = chain.request()
-            val b = req.newBuilder().header("User-Agent", DESKTOP_UA)
-            val host = req.url.host
-            if (cookie != null && (host == "instagram.com" || host.endsWith(".instagram.com"))) b.header("Cookie", cookie)
-            chain.proceed(b.build())
-        }.build()
+        return OkHttpClient.Builder().addNetworkInterceptor(InstagramHeadersInterceptor({ session })).build()
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ShareSheet(link: SourceLink, savedOn: String?, onSave: (String?) -> Unit, onSkip: () -> Unit, onCancel: () -> Unit) {
-    var note by remember { mutableStateOf("") }
+    var note by rememberSaveable { mutableStateOf("") }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     // Swipe, tap outside and back all count as Skip; only the X cancels.
     ModalBottomSheet(onDismissRequest = onSkip, sheetState = sheetState) {

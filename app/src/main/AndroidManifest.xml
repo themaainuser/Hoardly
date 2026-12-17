@@ -29,6 +29,7 @@
             android:name=".share.ShareActivity"
             android:exported="true"
             android:excludeFromRecents="true"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
             android:label="QualityHoarder"
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>

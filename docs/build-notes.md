@@ -2,18 +2,22 @@
 
 This file records the decisions made while building the app, and the small known issues left for later. It comes from the build log, so the wording is terse.
 
-## Before you build Task 13 (analysis)
+## Current state (2026-12-17)
 
-- **Use OpenRouter, without video upload.** Read the amendment at the top of `docs/superpowers/specs/2026-12-17-qualityhoarder-design.md`. `openai/gpt-6.3-astra` on OpenRouter takes text, images, files and audio, but not video. Send frames plus a WAV of the audio track.
-- **Keep `ActionHandler.handle` fast.** It runs inline on the Telegram polling loop. Launch the analysis in its own scope or as a WorkManager job, never awaited inside `handle`.
-- **Restore with `BackupManager.mergeRestore()`** when a tapped save is unknown. Never use `restore()`, which replaces the whole database.
-- **Set `allow_sending_without_reply=true` on replies.** `TelegramApi.sendMessage` doesn't send it yet, so a reply to a post the owner deleted would fail.
-- **Add an atomic cost increment.** The cost ledger has none.
-- **Use targeted updates.** `SaveRepository.update` rewrites the whole row.
-- **Watch for duplicate posts.** The listener's OkHttp client uses `retryOnConnectionFailure(true)`, so a post sent through it could be sent twice.
-- **Plan schema changes.** `exportSchema=false` and DB version 1 mean any entity change needs a migration.
-- **Replace the stand-in handler.** `InterimActionHandler` answers Analyze taps with "Analysis isn't built yet".
-- **Enqueue the janitor if you need it.** `QualityHoarderApp` has a comment marking where the "openai-janitor" work would go; with OpenRouter it probably isn't needed.
+Everything in the spec is built and installed, including:
+
+- Analyze: GPT-6.3 Astra through OpenRouter, using 12 frames plus a 16 kHz WAV of the audio
+- the bento grid Home, where tapping a tile opens the post
+- manual tile resizing
+
+## Rolling back tile resizing
+
+Revert the fix commit first, then the resize commit:
+
+```
+git revert 8b6db9e
+git revert ae74a75
+```
 
 ## Rulings made during the build
 
@@ -45,6 +49,9 @@ Each line is a decision made on your behalf, with what it costs if it's wrong.
 - Final: parked — an unreadable or oversized pinned backup makes publish() throw forever when no id is stored — Ruling: rare until backup size grows (M8); fix together with M8 (gzip + "publish fresh if the pinned one is unreadable"). Cost if wrong: backups silently stop on that phone.
 - Final: parked — Home Retry tapped during the worker's last milliseconds leaves the row QUEUED until the next app start — Ruling: F11 recovers it at next start; acceptable. Cost if wrong: a save waits until the app reopens.
 - Final: parked — a /share/ link that resolves to a Story isn't rejected in the job — Ruling: ends as Not a video or Download failed, visible; acceptable. Cost if wrong: one wasted probe.
+- Ruling R18: build Task 13 revised for OpenRouter (openai/gpt-6.3-astra, chat completions, 12 frames as image_url + 16 kHz mono WAV input_audio, usage.cost); work runs in AnalysisWorker (WorkManager) behind a fast BotController; the key is read from KeystoreSecretStore only; the system prompt forbids emojis and em dashes, and StyleGuard replaces em dashes as a safety net; app UI prefixes (🔍 ✏️ 💭 ⏳) stay because the router's fallback depends on them. Brief: task-13r-brief.md. — Cost if wrong: prompt and format tweaks.
+- Ruling R19 (T16): auto tile sizes are deterministic from the save id (~50/35/15 small/medium/large, no two LARGE in a row); the manual resize is a separate commit B (SharedPreferences, not Room or the backup) so it can be reverted on its own; thumbnails 720 px for new saves. Queued after T13r (no parallel implementers). Brief: task-16-bento-brief.md. — Cost if wrong: a revert of commit B, or retuning the ratios.
+- Task 13r: Ruling R13r-9 (changes my own brief): max_tokens 16000; finish_reason "length" appends a cut-off note; an empty answer still records usage.cost. — The model may reason internally. — Cost if wrong: a slightly higher worst-case output cost.
 
 ## Deferred minor issues
 
@@ -93,3 +100,6 @@ Known small issues, left for later on purpose.
 - Task 14: minor (deferred): "Never" flashes while loading; stale one-off work state shows on later visits; a non-YoutubeDLException fails without retry; import order; no RED run (process).
 - Task 15: minor (deferred): checklist checkbox consistency; the "still in the Telegram channel backup" wording; the Instagram login check placement.
 - Task 15: minor (deferred): an incomplete keystore.properties silently leaves release unsigned (no build-time warning); the T13 checklist items describe intended behavior.
+- Task 16: minor (deferred): TileSizeStore.set is unsynchronized across threads; no bitmap LruCache (flicker on scroll-back); BoxWithConstraints per tile; no contentType; FLAG_ACTIVITY_NEW_TASK changes back behaviour; auto sizes depend on list order for raw-LARGE runs; autoSizes duplicates resolveSizes; random UUIDs in tests; badgeText untested; inline FQN Arrangement; no contentDescription; createScaledBitmap upscales frames under 720 px.
+- Task 13r: minor (deferred): a model-call timeout or retry is billed again; a reply to the ⏳ placeholder triggers a paid refine of the placeholder text; a failed refine with no saveId is a dead end; a failure re-link blocks Analyze taps for 1 h ("Already waiting"); the decoder loop idle guard only counts after inputDone; no anti-alias filter when downsampling; "the video couldn't be read" depends on the model saying so; OPTION_CLOSEST_SYNC duplicate frames on short reels; the job isn't expedited (Doze).
+- Task 13r: minor (deferred): if the process dies between sending a chunk and saving progress, a retry re-sends one chunk; a failed first save of the paid answer makes a retry rebuy it (disk-write failure only); a reply to the partial-failure post starts a new paid analysis.

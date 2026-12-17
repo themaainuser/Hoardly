@@ -17,7 +17,7 @@ class FakeSaveRepository : SaveRepository {
     }
 
     override suspend fun get(id: String) = saves.value.firstOrNull { it.id == id }
-    override suspend fun findByUrl(url: String) = saves.value.firstOrNull { it.url == url }
+    override suspend fun findByUrl(url: String) = saves.value.filter { it.url == url }.maxByOrNull { it.savedAt }
 
     override suspend fun update(record: SaveRecord) {
         saves.value = saves.value.map { if (it.id == record.id) record else it }

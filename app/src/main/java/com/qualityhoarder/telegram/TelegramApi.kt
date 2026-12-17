@@ -76,9 +76,13 @@ class HttpTelegramApi(
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-    /** Long polls must outlive the server-side wait, so they get their own read timeout. */
+    /**
+     * Long polls must outlive the server-side wait, so they get their own read timeout. A poll is
+     * safe to repeat (the offset decides what comes back), so it may reconnect silently even when
+     * [client] is set never to re-send a post.
+     */
     private val pollClient: OkHttpClient =
-        client.newBuilder().readTimeout(70, TimeUnit.SECONDS).build()
+        client.newBuilder().readTimeout(70, TimeUnit.SECONDS).retryOnConnectionFailure(true).build()
 
     /** Uploads of up to 50 MB on a slow link need generous timeouts. */
     private val uploadClient: OkHttpClient =
@@ -276,7 +280,11 @@ class HttpTelegramApi(
         })
     }
 
-    private fun replyParameters(id: Long) = buildJsonObject { put("message_id", id) }.toString()
+    /** A reply still posts when the owner has deleted the message it answers. */
+    private fun replyParameters(id: Long) = buildJsonObject {
+        put("message_id", id)
+        put("allow_sending_without_reply", true)
+    }.toString()
 
     private fun keyboardJson(kb: List<List<InlineButton>>): String = buildJsonObject {
         put("inline_keyboard", JsonArray(kb.map { row ->

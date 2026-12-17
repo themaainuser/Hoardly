@@ -27,7 +27,7 @@ data class SettingsSnapshot(
     val ytDlpUpdatedAt: Long?,
 )
 
-class AppSettings(context: Context) {
+class AppSettings(context: Context) : CostLedger {
     private val store = context.applicationContext.settingsStore
 
     private object K {
@@ -73,6 +73,12 @@ class AppSettings(context: Context) {
     suspend fun setLastBackupAt(v: Long?) = set(K.lastBackupAt, v)
     suspend fun setYtDlpUpdatedAt(v: Long?) = set(K.ytDlpUpdatedAt, v)
     suspend fun setPermissionsStepDone(v: Boolean) = set(K.permissionsStepDone, v)
+
+    /** Adds to the analysis cost in one atomic DataStore edit, so two jobs finishing together both count. */
+    override suspend fun add(micros: Long) {
+        if (micros <= 0L) return
+        store.edit { it[K.totalCostMicros] = (it[K.totalCostMicros] ?: 0L) + micros }
+    }
 
     suspend fun snapshot(): SettingsSnapshot {
         val p = store.data.first()

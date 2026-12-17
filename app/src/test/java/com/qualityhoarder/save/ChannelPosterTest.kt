@@ -49,7 +49,7 @@ class ChannelPosterTest {
         val req = server.takeRequest()
         assertTrue(req.path!!.endsWith("/sendVideo"))
         val body = req.body.readUtf8()
-        assertTrue(body.contains("""{"message_id":7}"""))
+        assertTrue(body.contains("""{"message_id":7,"allow_sending_without_reply":true}"""))
         assertTrue(body.contains("""{"inline_keyboard":[[{"text":"🔍 Analyze","callback_data":"an:save-1"}]]}"""))
     }
 

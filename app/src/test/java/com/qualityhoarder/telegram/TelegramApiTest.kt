@@ -57,7 +57,7 @@ class TelegramApiTest {
         assertEquals("-100", field("chat_id"))
         assertEquals("cap", field("caption"))
         assertEquals("true", field("supports_streaming"))
-        assertEquals("""{"message_id":5}""", field("reply_parameters"))
+        assertEquals("""{"message_id":5,"allow_sending_without_reply":true}""", field("reply_parameters"))
         assertEquals(
             """{"inline_keyboard":[[{"text":"🔍 Analyze","callback_data":"an:s1"}]]}""",
             field("reply_markup"),
@@ -67,6 +67,25 @@ class TelegramApiTest {
         assertEquals("3", field("duration"))
         assertTrue(body.contains("name=\"video\"; filename=\"v.mp4\""))
         assertFalse(body.contains("parse_mode"))
+    }
+
+    @Test fun sendMessageRepliesEvenWhenTheTargetWasDeleted() = runBlocking {
+        server.enqueue(MockResponse().setBody(msgJson(43)))
+        val m = api.sendMessage(
+            -100L, "<b>hi</b> & bye", html = true, replyTo = 9L,
+            keyboard = listOf(listOf(InlineButton("Just analyze", "idea:s1:none"))),
+        )
+        assertEquals(43L, m.messageId)
+        val req = server.takeRequest()
+        assertEquals("/bot$token/sendMessage", req.path)
+        val form = req.body.readUtf8().split('&').associate {
+            it.substringBefore('=') to java.net.URLDecoder.decode(it.substringAfter('='), "UTF-8")
+        }
+        assertEquals("-100", form["chat_id"])
+        assertEquals("<b>hi</b> & bye", form["text"])
+        assertEquals("HTML", form["parse_mode"])
+        assertEquals("""{"message_id":9,"allow_sending_without_reply":true}""", form["reply_parameters"])
+        assertEquals("""{"inline_keyboard":[[{"text":"Just analyze","callback_data":"idea:s1:none"}]]}""", form["reply_markup"])
     }
 
     @Test fun rateLimitThrowsWithoutToken() = runBlocking {

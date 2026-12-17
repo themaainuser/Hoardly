@@ -23,7 +23,8 @@ Alternative without adb: copy `app\build\outputs\apk\release\app-release.apk` to
 
 ## First run and setup
 
-- [ ] Open the app and finish the 5 setup steps and the maker-specific background screen.
+- [ ] Open the app and finish the setup steps and the maker-specific background screen. The OpenAI key step has "Skip for now"; Analyze needs the key later.
+- [ ] Settings → Update downloader once before your first share.
 - [ ] Deny notifications when asked. Nothing crashes, and saving and listening still work (you just see no notification).
 - [ ] After a reinstall with existing saves, setup offers "Restore from channel backup" rather than silently replacing them.
 - [ ] Home shows "Running" for the listener.
@@ -38,7 +39,7 @@ Alternative without adb: copy `app\build\outputs\apk\release\app-release.apk` to
    - "Saved to your channel" appears.
    - The video file is gone from the phone.
 2. **YouTube Short.** Share a Short. Expected: it plays inline in Telegram (H.264). If it posts as a file with no preview, note the format.
-3. **Photo post.** Share a photo post, a carousel and a Story. Expected: "Not a video, not saved" each time, and nothing posted.
+3. **Photo post.** Share a photo post, a carousel and a Story. Expected: "Not a video, not saved" for the photo post and the carousel (after one try, no retries), "Stories can't be saved yet" for the Story, and nothing posted.
 4. **Airplane mode mid-save.** Start a save, then turn airplane mode on mid-way, then off. Expected: the job retries and finishes. The JSON is posted once and the video is not deleted before its post exists.
 5. **Double-share.** Share the same reel twice in a row. Expected: one save and one post. The second share shows "Saved on …" with Save again.
 6. **Noisy share text.** Share text like `Check this 🔥 https://www.instagram.com/reel/ABC123/?igsh=xyz more text` (use a real reel link), and an `instagram.com/share/reel/…` short link. Expected: the first URL is used and the reel saves.
@@ -48,7 +49,7 @@ Alternative without adb: copy `app\build\outputs\apk\release\app-release.apk` to
 ## Listener
 
 - [ ] Reboot the phone. Expected: the listener comes back and Home shows "Running".
-- [ ] Leave the phone overnight with the screen off. Expected: in the morning Home still shows "Running" and the bot answers in the channel.
+- [ ] Leave the phone overnight with the screen off. Expected: in the morning Home still shows "Running", and tapping 🔍 Analyze on a saved post makes the bot answer "Analysis isn't built yet" (until Task 13 replaces this).
 
 ## After Task 13 (analysis)
 

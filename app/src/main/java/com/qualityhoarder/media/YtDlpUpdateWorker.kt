@@ -43,7 +43,7 @@ internal fun updateProgressText(states: List<WorkInfo.State>): String? {
     }
 }
 
-/** Updates yt-dlp. Runs weekly (unmetered) and on demand from Settings. */
+/** Updates yt-dlp. Runs weekly (unmetered), once on any network until the first success, and on demand from Settings. */
 class YtDlpUpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         try {
@@ -63,13 +63,22 @@ class YtDlpUpdateWorker(context: Context, params: WorkerParameters) : CoroutineW
     companion object {
         const val NAME = "yt-dlp-update"
         const val NOW_NAME = "yt-dlp-update-now"
+        const val FIRST_NAME = "yt-dlp-update-first"
 
-        fun updateNow(context: Context) {
+        fun updateNow(context: Context) = enqueueOnce(context, NOW_NAME)
+
+        /**
+         * The bundled yt-dlp is months old and the weekly update waits for Wi-Fi, so until one
+         * update has succeeded, app start asks for one on any network.
+         */
+        fun updateFirst(context: Context) = enqueueOnce(context, FIRST_NAME)
+
+        private fun enqueueOnce(context: Context, name: String) {
             val request = OneTimeWorkRequestBuilder<YtDlpUpdateWorker>()
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build()
             WorkManager.getInstance(context.applicationContext)
-                .enqueueUniqueWork(NOW_NAME, ExistingWorkPolicy.KEEP, request)
+                .enqueueUniqueWork(name, ExistingWorkPolicy.KEEP, request)
         }
     }
 }

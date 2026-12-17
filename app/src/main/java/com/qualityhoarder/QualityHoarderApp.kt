@@ -8,6 +8,7 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.qualityhoarder.bot.ListenerControl
+import com.qualityhoarder.core.AppSettings
 import com.qualityhoarder.data.AppDatabase
 import com.qualityhoarder.data.RoomSaveRepository
 import com.qualityhoarder.media.YtDlpUpdateWorker
@@ -18,6 +19,7 @@ import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 
 class QualityHoarderApp : Application() {
@@ -29,7 +31,13 @@ class QualityHoarderApp : Application() {
         } catch (e: Throwable) {
             Log.e("QualityHoarderApp", "scheduling periodic jobs failed", e)
         }
-        thread(name = "resume-saves") {
+        // After the jobs are scheduled; both need the database or DataStore, so off the main thread.
+        thread(name = "startup-work") {
+            try {
+                runBlocking { updateDownloaderOnce() }
+            } catch (e: Throwable) {
+                Log.w("QualityHoarderApp", "Scheduling the first downloader update failed (${e.javaClass.simpleName})")
+            }
             try {
                 runBlocking { resumeSaves() }
             } catch (e: Throwable) {
@@ -44,6 +52,11 @@ class QualityHoarderApp : Application() {
                 Log.e("QualityHoarderApp", "youtubedl/ffmpeg init failed", e)
             }
         }
+    }
+
+    /** Until yt-dlp has been updated once, asks for an update on any network ([YtDlpUpdateWorker.updateFirst]). */
+    private suspend fun updateDownloaderOnce() {
+        if (AppSettings(this).ytDlpUpdatedAt.first() == null) YtDlpUpdateWorker.updateFirst(this)
     }
 
     /** Queues every save left unfinished ([savesToResume]); work already queued is kept. */

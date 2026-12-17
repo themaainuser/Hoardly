@@ -4,10 +4,12 @@ Run these on the real phone with the signed release APK. Each step lists the exp
 
 ## Back up your signing key
 
-Do this before anything else. Copy these two files from the project root to somewhere safe (a password manager vault, an encrypted USB drive, a private cloud folder). Do not put them in a public OneDrive share and do not commit them to git.
+Do this before anything else. These two files are in the project root:
 
 - `release.jks`
 - `keystore.properties`
+
+The project folder is inside OneDrive, so both files are already synced to your private OneDrive. That counts as one backup. Keep a second copy somewhere offline, for example a USB drive or a password manager attachment. Never share the QualityHoarder folder or these two files publicly or with anyone, and never commit them to git.
 
 Without them you cannot build updates that install over the existing app. You would have to uninstall and reinstall, which wipes the local data. Your saves are still in the Telegram channel backup, so you can restore them, but the key is much easier to keep.
 

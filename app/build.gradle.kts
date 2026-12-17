@@ -25,7 +25,9 @@ android {
         val f = rootProject.file("keystore.properties")
         if (f.exists()) f.inputStream().use { load(it) }
     }
-    val hasReleaseKey = keystoreProps.containsKey("storeFile")
+    val requiredKeys = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+    val hasReleaseKey = requiredKeys.all { !keystoreProps.getProperty(it).isNullOrBlank() } &&
+        rootProject.file(keystoreProps.getProperty("storeFile", "")).isFile
     if (hasReleaseKey) {
         signingConfigs {
             create("release") {

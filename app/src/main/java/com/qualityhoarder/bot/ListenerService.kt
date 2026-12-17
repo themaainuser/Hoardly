@@ -90,7 +90,7 @@ class ListenerService : Service() {
             api = api,
             store = AppSettingsListenerStore(settings),
             linkOf = { repo.link(it) },
-            handler = NoOpActionHandler,
+            handler = InterimActionHandler(api, log = { Log.w(TAG, it) }),
             onUpdateError = { Log.w(TAG, "An update failed (${it.javaClass.simpleName})") },
         )
         ListenerControl.loopStarted()

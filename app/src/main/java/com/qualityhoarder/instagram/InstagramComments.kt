@@ -1,4 +1,4 @@
-package com.qualityhoarder.instagram
+﻿package com.qualityhoarder.instagram
 
 import com.qualityhoarder.core.InstagramSession
 import com.qualityhoarder.save.CommentDoc
@@ -80,6 +80,8 @@ class InstagramCommentsClient(
         val all = ArrayList<CommentDoc>()
         var cursor: String? = null
         var first = true
+        var pages = 0
+        val maxPages = Math.ceil(limit / 10.0).toInt() + 2
         while (true) {
             if (!first) pageDelay()
             val outcome = withContext(Dispatchers.IO) { fetchPage(pk, cursor) }
@@ -99,8 +101,13 @@ class InstagramCommentsClient(
                     if (all.size >= limit) {
                         return CommentsResult(all.take(limit), CommentsStatus.OK, null, false)
                     }
-                    cursor = outcome.next
-                    if (cursor == null) return CommentsResult(all.toList(), CommentsStatus.OK, null, false)
+                    pages++
+                    val next = outcome.next
+                    // Stop on: no cursor, an empty page, a repeated cursor, or too many pages.
+                    if (next == null || outcome.comments.isEmpty() || next == cursor || pages >= maxPages) {
+                        return CommentsResult(all.toList(), CommentsStatus.OK, null, false)
+                    }
+                    cursor = next
                 }
             }
         }

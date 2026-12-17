@@ -133,4 +133,32 @@ class InstagramCommentsTest {
         assertEquals(CommentsStatus.UNAVAILABLE, r.status)
         assertEquals("bad response", r.reason)
     }
+
+    @Test fun emptyPageWithCursorStops() = runBlocking {
+        server.enqueue(json("""{"comments":[],"next_min_id":"abc"}"""))
+        val r = client().fetch("123", 50)
+        assertEquals(CommentsStatus.OK, r.status)
+        assertTrue(r.comments.isEmpty())
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test fun repeatedCursorStops() = runBlocking {
+        val body = """{"comments":[{"text":"a","user":{"username":"u"},"created_at":1734400000}],"next_min_id":"same"}"""
+        repeat(5) { server.enqueue(json(body)) }
+        val r = client().fetch("123", 50)
+        assertEquals(CommentsStatus.OK, r.status)
+        assertEquals(2, r.comments.size)
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test fun pageCountIsCapped() = runBlocking {
+        var n = 0
+        repeat(10) {
+            n++
+            server.enqueue(json("""{"comments":[{"text":"a$n","user":{"username":"u"}}],"next_min_id":"c$n"}"""))
+        }
+        val r = client().fetch("123", 10)
+        assertEquals(CommentsStatus.OK, r.status)
+        assertEquals(3, server.requestCount)
+    }
 }

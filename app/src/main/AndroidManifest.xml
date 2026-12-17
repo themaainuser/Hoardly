@@ -25,6 +25,19 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".share.ShareActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="QualityHoarder"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
         <!-- WorkManager's foreground service for the save job (targetSdk 34+ needs the type). -->
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"
